@@ -11,6 +11,7 @@ pub mod books;
 pub mod covers;
 pub mod lending;
 pub mod notes;
+pub mod others;
 pub mod papers;
 pub mod printers;
 pub mod reports;
@@ -18,6 +19,7 @@ pub mod shelves;
 pub mod signature;
 pub mod watchword;
 pub mod weather;
+pub mod wishes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -43,5 +45,6 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         signature::register(app);
         watchword::register(app);
         weather::register(app);
+        wishes::register(app);
     }
 }

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Latest posts</title>
+</head>
+<body>
+    <h1>Latest posts</h1>
+    {% for post in teasers %}
+        <article>
+            {% if post.picture %}<img src="{{ post.picture }}" alt="">{% endif %}
+            <h2><a href="{{ post.link }}">{{ post.title }}</a></h2>
+        </article>
+    {% endfor %}
+</body>
+</html>

@@ -85,3 +85,6 @@ What is this package's to do:
 The handbook for packages explains each of these with samples. All of it is Markdown: its site has a list of every page
 in `/llms.txt` and the whole text in `/llms-full.txt`. The admin's own documentation is in its README and in its public
 types: `cargo doc --open -p otwdesign-laravel-admin`.
+
+The framework's own guides are in its crate, on this machine: `ls ~/.cargo/registry/src/*/laravel-rust-0.5.0/docs`. Read
+the one you need (`queries.md`, `queues.md`, `mail.md`) before you guess a method's name.

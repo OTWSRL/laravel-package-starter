@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use handbook_samples::notes::Note;
+use handbook_samples::notes::{Note, import};
 use laravel::testing::prelude::*;
 use otwdesign_admin::capability::{CONTRIBUTOR, EDITOR};
 use otwdesign_admin::{Access, capability::UNFILTERED_HTML};
@@ -80,6 +80,14 @@ async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Applica
 
     browser.saves(FORM, &[("public", "1")]).await.assert_redirect();
     assert_eq!(app.get("/notes/1").await.text(), preview);
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn what_another_program_wrote_is_filtered() -> laravel::Result<()> {
+    import("Old".to_owned(), "<p onclick=\"steal()\">Come <b>in</b></p>").await?;
+    assert_eq!(text().await?, "<p>Come <b>in</b></p>");
 
     Ok(())
 }

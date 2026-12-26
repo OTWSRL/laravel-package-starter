@@ -2,7 +2,7 @@ use laravel::db::Transaction;
 use otwdesign_admin::begin_again;
 
 pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
-    begin_again(tx, &["loans", "albums", "papers"]).await?;
+    begin_again(tx, &["loans", "albums", "papers", "wishes"]).await?;
 
     tx.schema()
         .create("loans", |table| {
@@ -26,6 +26,15 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("name").length(120);
             table.string("path").length(190);
+        })
+        .await?;
+    tx.schema()
+        .create("wishes", |table| {
+            table.charset("utf8mb4");
+            table.id();
+            table.string("title").length(120);
+            table.text("why");
+            table.timestamp("sent_at").index();
         })
         .await
 }

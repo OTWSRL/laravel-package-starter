@@ -100,8 +100,11 @@ impl Letter {
         mail::to(loan.reader)
             .send(
                 Message::new()
-                    .subject("Enjoy your book")
-                    .text(format!("You have borrowed {}.", book.title))
+                    .subject("The book you borrowed")
+                    .text(format!(
+                        "You have borrowed {}. We would like to have it back after four weeks.",
+                        book.title
+                    ))
                     .with(Line::of(LETTERS)),
             )
             .await?;

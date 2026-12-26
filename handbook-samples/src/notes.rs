@@ -1,7 +1,7 @@
 //! Formatted text, earlier versions, autosaves, View and Preview: everything a record has that people write in.
 
 use laravel::container::Registrar;
-use laravel::db::Transaction;
+use laravel::db::{self, Transaction};
 use laravel::model::{create, model, update};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, tz::TimeZone};
@@ -10,7 +10,7 @@ use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
     Access, Action, AnyHistory, AnyOnSite, Autosaved, Column, Field, History, IntegerKey, Invalid, KeptBeside,
     ListQuery, Listing, OnSite, RegistersAdmin, Resource, Row, SiteAddress, Values, Version, Versions, Which,
-    kept_as_stored, stored_as_written, transaction_within,
+    filter_html, kept_as_stored, stored_as_written, transaction_within,
 };
 
 const EDIT: &str = "edit_notes";
@@ -208,6 +208,19 @@ fn access(request: &Request) -> laravel::Result<Access> {
 
 fn seconds_left(request: &Request) -> laravel::Result<u16> {
     access(request)?.seconds_left(5)
+}
+
+/// Keeps a note that another program wrote. Nobody has filtered its text, so it is done here.
+pub async fn import(title: String, html: &str) -> laravel::Result<i64> {
+    let sent = Sent {
+        title,
+        body: filter_html(html),
+        public: false,
+        by: None,
+        untouched: false,
+    };
+
+    db::transaction(async |tx| added(tx, &sent).await).await
 }
 
 async fn added(tx: &mut Transaction<'_>, sent: &Sent) -> laravel::Result<i64> {
