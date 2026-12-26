@@ -36,6 +36,32 @@ jobs:
           path: laravel-admin-rust
           token: ${{ secrets.ADMIN_READ_TOKEN }}
           persist-credentials: false
+      # starter: the handbook's samples build with the other four packages, which the same token has to read
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: OTWSRL/laravel-content-rust
+          path: laravel-content-rust
+          token: ${{ secrets.ADMIN_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: OTWSRL/laravel-media-rust
+          path: laravel-media-rust
+          token: ${{ secrets.ADMIN_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: OTWSRL/laravel-otp-rust
+          path: laravel-otp-rust
+          token: ${{ secrets.ADMIN_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: OTWSRL/laravel-mailer-rust
+          path: laravel-mailer-rust
+          token: ${{ secrets.ADMIN_READ_TOKEN }}
+          persist-credentials: false
+      # /starter
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22

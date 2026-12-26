@@ -58,6 +58,23 @@ git ls-files -- src database/migrations build.rs | while IFS= read -r file; do
     fi
 done
 
+# starter
+step "The handbook's samples"
+(
+    cd handbook-samples
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo test --workspace --locked
+)
+# The pages are kept in another repository. With HANDBOOK_PAGES, the folder of their Markdown, each sample on them is
+# held against the code it was taken from.
+if [ -n "${HANDBOOK_PAGES:-}" ]; then
+    ./handbook-samples/check.py "$HANDBOOK_PAGES"
+else
+    echo "HANDBOOK_PAGES isn't set: the handbook's pages weren't compared with these samples."
+fi
+# /starter
+
 if [ -n "$quick" ]; then
     printf '\nQuick: the three database servers and the browsers were left out.\n'
     exit 0
@@ -69,6 +86,15 @@ step "A copy with another name"
 # /starter
 
 ./tests/on-servers.sh
+
+# starter
+./handbook-samples/on-servers.sh
+if [ -n "${HANDBOOK_PAGES:-}" ]; then
+    step "The two pages of the handbook that are followed step by step"
+    ./handbook-samples/follow.py "$HANDBOOK_PAGES" first-package
+    ./handbook-samples/follow.py "$HANDBOOK_PAGES" starter
+fi
+# /starter
 
 step "Browser tests in Chromium, Firefox and WebKit"
 npm ci --no-audit --no-fund

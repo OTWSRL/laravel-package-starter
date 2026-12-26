@@ -12,12 +12,15 @@ pub use browser::*;
 
 laravel::db::migrations!(fn migrations = "../tests/migrations");
 
-/// The admin, and nothing else yet.
+/// The admin, and nothing else yet, on SQLite in memory or on the server that `HANDBOOK_TEST_DATABASE_URL` names.
 pub fn builder() -> ApplicationBuilder {
+    let url = std::env::var("HANDBOOK_TEST_DATABASE_URL").unwrap_or_else(|_| "sqlite::memory:".to_owned());
+    let connection = url.split(':').next().unwrap_or_default().to_owned();
+
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_env("DB_CONNECTION", "sqlite")
-        .with_env("DATABASE_URL", "sqlite::memory:")
+        .with_env("DB_CONNECTION", connection)
+        .with_env("DATABASE_URL", url)
         .with_env("APP_URL", "https://example.test")
         .with_migrations(migrations())
         .with_auth(|auth, _| {

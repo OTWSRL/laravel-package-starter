@@ -16,6 +16,8 @@ laravel = { package = "laravel-rust", version = "0.5", default-features = false,
     "inertia",
     "minijinja",
     "database-sqlite",
+    "database-postgres",
+    "database-mysql",
 ] }
 otwdesign-laravel-admin = "0.2"
 otwdesign-laravel-content = "0.2"
