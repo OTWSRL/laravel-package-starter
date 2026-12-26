@@ -63,7 +63,7 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
    | A test for each. The first file makes the records that all tests use | `tests/common/mod.rs`, `tests/` |
    | Who may do what | `src/capability.rs`, `src/writer.rs` |
    | Take out the old columns, and the settings and the mail if you don't need them | their files, `src/lib.rs`, `tests/` |
-   | The example site and the browser tests | `site/src/app.rs`, `site/resources/`, `tools/serve.sh`, `e2e/` |
+   | The example site and the browser tests | `site/src/app.rs`, `site/src/console.rs` (its accounts), `site/resources/`, `e2e/` |
    | The texts | `README.md`, the first lines of `Cargo.toml` |
 
 An agent does steps 2 to 5 for you: open the folder with it, say what the package is for, and tell it to read `AGENTS.md`
