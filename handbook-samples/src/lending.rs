@@ -8,7 +8,7 @@ use laravel::mail::{self, Message};
 use laravel::queue::Queueable;
 use laravel::time::ToSpan;
 use otwdesign_admin::mail::{Awaited, Line, Private, Reach, managers, reaches_people};
-use otwdesign_admin::{AdminUser, RegistersAdmin, change_within, made_within, silent_connections};
+use otwdesign_admin::{AdminConfig, AdminUser, RegistersAdmin, change_within, made_within, silent_connections};
 
 use crate::books::Book;
 
@@ -171,12 +171,25 @@ pub async fn send_code(address: &str, code: &str) -> laravel::Result<bool> {
 
 /// Tells everybody who manages users about a change that concerns the whole site.
 pub async fn tell_managers<U: AdminUser>(what: &str) -> laravel::Result<()> {
+    let text = format!("{what}\n\n{}", address_in_the_admin("settings/weather"));
     for manager in managers::<U>().await? {
-        let letter = Message::new().subject("A setting was changed").text(what);
+        let letter = Message::new().subject("A setting was changed").text(&text);
         mail::to(manager.email()).queue(letter).await?;
     }
 
     Ok(())
+}
+
+/// A screen of the admin, as a mail names it: under the address that the site is set to have, and never the one that a
+/// request claims.
+pub fn address_in_the_admin(path: &str) -> String {
+    let config = laravel::config();
+
+    format!(
+        "{}{}",
+        config.app.url.trim_end_matches('/'),
+        config.section::<AdminConfig>().url(path)
+    )
 }
 
 async fn healthy() -> laravel::Result<&'static str> {

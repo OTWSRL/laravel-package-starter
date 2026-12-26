@@ -62,3 +62,19 @@ async fn the_table_has_an_end(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test(app = create)]
+async fn a_visit_within_the_minute_asks_nothing(app: Application) -> laravel::Result<()> {
+    app.get("/wishes").await.assert_ok();
+    let queries = Queries::listen();
+    app.get("/wishes").await.assert_ok().assert_see_html("0 wishes wait");
+    assert_eq!(queries.take(), Vec::<String>::new());
+    app.post("/wishes")
+        .form([("title", "Emma"), ("why", "")])
+        .await
+        .assert_redirect();
+    app.travel(61.seconds());
+    app.get("/wishes").await.assert_see_html("1 wishes wait");
+
+    Ok(())
+}
