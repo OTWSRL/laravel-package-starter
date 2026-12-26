@@ -23,12 +23,17 @@ provider. Read this file whole before you change anything.
 ## The commands that prove the work
 
 ```sh
+cargo check --workspace --all-targets   # does it build? A plain `cargo check` can't work, see below
 cargo test                 # SQLite, seconds
 ./test-all.sh --quick      # format, lint, tests, and what the crate would publish. Before each push
 ./tests/on-servers.sh      # the same tests on PostgreSQL, MySQL and MariaDB. It says how to start them
 npx playwright test        # the browser tests, after `npm ci` and `npx playwright install chromium`
 ./test-all.sh              # all of it. Before each release
 ```
+
+A plain `cargo check` or `cargo build` ends with errors about `DriverRow` in the framework's own code. This crate names no
+database, since the application chooses one, and the framework doesn't build without. The tests and `site` name all of them,
+so check these too.
 
 Work isn't done while one of these fails. Show their output when you say that it is done.
 

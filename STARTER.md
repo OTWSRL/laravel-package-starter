@@ -26,6 +26,10 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
    It changes names in the code, the table, the capabilities, the addresses, the settings and the texts, and gives the
    tests ports of their own. A name of two words goes in quotes: `"opening hour" "opening hours"`.
 
+   Some words can't be taken, such as `event`, `row` or `field`: the code uses types of these names already. The tool
+   says so and changes nothing. Take two words then: `"club event" "club events"`. What people read is in `label` and
+   `noun` in `src/screen.rs`, and you can shorten it there to "Events" afterwards.
+
 3. **Begin a history of your own**:
 
    ```sh
