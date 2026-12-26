@@ -81,8 +81,8 @@ What is this package's to do:
 
 ## To change it
 
-- **A field:** the migration (a new one, once the package was released), the model, `fields`, `values` and `Typed` in
-  `src/screen.rs`, then a test in `tests/form.rs`.
+- **A field:** the migration (a new one, once the package was released), the model, `fields`, `values`, `Typed`, `add` and
+  `save` in `src/screen.rs`, `record` in `tests/common/mod.rs`, then a test in `tests/form.rs`.
 - **A bulk action:** `bulk_actions`, `Asked` and `several` in `src/screen.rs`, its capability in `capability`, then a test
   in `tests/roles.rs` for who may not.
 - **A capability:** `src/capability.rs`, `register` in `src/lib.rs`, the table in `README.md`, a test in `tests/roles.rs`.

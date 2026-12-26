@@ -53,15 +53,14 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
    `read` waits for a password of your own, and shows nothing of it. Open the address that the script prints, and sign in
    as `editor@example.test` with that password.
 
-5. **Make it yours.** Put your own beside what is there, and take the old out last. Then it builds after every step, and
-   `cargo test` tells you what the step broke:
+5. **Make it yours.** Put your own beside what is there, one column at a time, and take the old out last. After each
+   step `cargo test` tells you what it broke:
 
    | Step | File |
    | --- | --- |
-   | Your columns, beside the old ones | `database/migrations/`, then the model in `src/recipe.rs` |
-   | The form, the list and the rules of a save | `src/screen.rs` |
-   | A test for each. The first file makes the records that all tests use | `tests/common/mod.rs`, `tests/` |
-   | Who may do what | `src/capability.rs`, `src/writer.rs` |
+   | A column of yours | `database/migrations/`, the model in `src/recipe.rs`, then `fields`, `values`, `Typed`, `add` and `save` in `src/screen.rs`, and `record` in `tests/common/mod.rs` |
+   | The list, and the rules of a save | `src/screen.rs`, with a test for each in `tests/` |
+   | Who may do what | `src/capability.rs`, `src/writer.rs`, `tests/roles.rs` |
    | Take out the old columns, and the settings and the mail if you don't need them | their files, `src/lib.rs`, `tests/` |
    | The example site and the browser tests | `site/src/app.rs`, `site/src/console.rs` (its accounts), `site/resources/`, `e2e/` |
    | The texts | `README.md`, the first lines of `Cargo.toml` |
