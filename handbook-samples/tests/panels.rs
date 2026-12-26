@@ -1,0 +1,130 @@
+//! Sections, steps, cards and settings screens.
+
+mod common;
+
+use common::*;
+use handbook_samples::printers::Printer;
+use laravel::db;
+use laravel::hash;
+use laravel::testing::prelude::*;
+use otwdesign_admin::capability::{ADMINISTRATOR, EDITOR};
+use serde_json::json;
+
+fn create() -> Application {
+    with_samples().create()
+}
+
+#[laravel::test(app = create)]
+async fn a_person_keeps_a_signature_on_their_own_profile(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    let profile = browser.page("/admin/profile").await.to_string();
+    assert!(profile.contains("Save signature"), "{profile}");
+
+    let at = "/admin/profile/sections/signature/save";
+    browser
+        .presses(at, json!({ "values": { "line": "Eve, from the desk" } }))
+        .await
+        .assert_ok();
+    let long = "x".repeat(81);
+    browser
+        .presses(at, json!({ "values": { "line": long } }))
+        .await
+        .assert_unprocessable();
+    browser
+        .presses("/admin/profile/sections/signature/other", json!({}))
+        .await
+        .assert_not_found();
+    let kept: Option<String> = db::table("signatures").value("line").await?;
+    assert_eq!(kept.as_deref(), Some("Eve, from the desk"));
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn whoever_has_a_watchword_is_asked_for_it(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let word = hash::make("sesame").await?;
+    db::table("watchwords")
+        .insert(db::values! { person: eve.id.to_string(), word: word.as_str() })
+        .await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    browser.get("/admin/books").await.assert_redirect_to("/admin/login");
+
+    let code = |word: &str| {
+        app.post("/admin/login/code")
+            .form(vec![("way", "word"), ("code", word)])
+    };
+    browser.send(code("wrong")).await;
+    browser.get("/admin/books").await.assert_redirect_to("/admin/login");
+    browser.send(code("sesame")).await;
+    browser.get("/admin/books").await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_card_shows_more_to_whoever_typed_their_password_lately(app: Application) -> laravel::Result<()> {
+    let ada = account("Ada", ADMINISTRATOR).await?;
+    let mut browser = Browser::of(&app, &ada).await;
+    let new = [("name", "Desk"), ("host", "10.0.0.7")];
+    browser.saves("/admin/printers/new", &new).await.assert_redirect();
+    assert_eq!(Printer::query().count().await?, 1);
+
+    let at = "/admin/printers/1/card";
+    let refused = browser
+        .presses(at, json!({ "action": "test", "values": { "page": "" } }))
+        .await
+        .text();
+    assert!(refused.contains("Say what to print."), "{refused}");
+    let printed = browser
+        .presses(at, json!({ "action": "test", "values": { "page": "Hello" } }))
+        .await
+        .text();
+    assert!(printed.contains("Desk prints it now."), "{printed}");
+    browser
+        .presses(at, json!({ "action": "other" }))
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_key_is_checked_stored_as_a_secret_and_never_shown(app: Application) -> laravel::Result<()> {
+    let ada = account("Ada", ADMINISTRATOR).await?;
+    let mut browser = Browser::of(&app, &ada).await;
+    let screen = "/admin/settings/weather";
+    // The page sends a password as a JSON string, so that nothing trims it.
+    let wrong = browser
+        .saves(screen, &[("service", "sky"), ("key", "\"nonsense\"")])
+        .await;
+    assert!(
+        refused(wrong).contains("The service doesn't take this key."),
+        "{} {}",
+        wrong.status(),
+        refused(wrong)
+    );
+    browser
+        .saves(screen, &[("service", "sky"), ("key", "\"sky-7f3\"")])
+        .await
+        .assert_redirect();
+    let stored: Option<String> = db::table("weather_settings")
+        .filter(db::col("name").eq("key"))
+        .value("value")
+        .await?;
+    assert!(!stored.expect("a key").contains("sky-7f3"));
+    assert!(!browser.page(screen).await.to_string().contains("sky-7f3"));
+
+    // Left empty, it stays.
+    browser.saves(screen, &[("roles", "")]).await.assert_redirect();
+    assert_eq!(
+        db::table("weather_settings")
+            .filter(db::col("name").eq("key"))
+            .count()
+            .await?,
+        1
+    );
+
+    Ok(())
+}

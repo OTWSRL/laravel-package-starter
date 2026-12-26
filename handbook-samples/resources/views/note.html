@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{{ title }}</title>
+</head>
+<body>
+    <h1>{{ title }}</h1>
+    {# The title is plain text. The body is HTML that the admin filtered when it was saved. #}
+    {{ body | safe }}
+</body>
+</html>

@@ -8,8 +8,16 @@ use laravel::foundation::ServiceProvider;
 use otwdesign_admin::AdminUser;
 
 pub mod books;
+pub mod covers;
+pub mod lending;
+pub mod notes;
+pub mod papers;
+pub mod printers;
 pub mod reports;
 pub mod shelves;
+pub mod signature;
+pub mod watchword;
+pub mod weather;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -27,5 +35,13 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         reports::register::<U>(app);
         shelves::register(app);
         books::register::<U>(app);
+        covers::register(app);
+        lending::register(app);
+        notes::register(app);
+        papers::register::<U>(app);
+        printers::register(app);
+        signature::register(app);
+        watchword::register(app);
+        weather::register(app);
     }
 }

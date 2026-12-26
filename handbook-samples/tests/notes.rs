@@ -1,0 +1,85 @@
+//! Formatted text, earlier versions, autosaves, View and Preview.
+
+mod common;
+
+use common::*;
+use handbook_samples::notes::Note;
+use laravel::testing::prelude::*;
+use otwdesign_admin::capability::{CONTRIBUTOR, EDITOR};
+use otwdesign_admin::{Access, capability::UNFILTERED_HTML};
+use spatie_permission::HasRoles;
+
+const LIST: &str = "/admin/notes";
+const FORM: &str = "/admin/notes/1/edit";
+
+fn create() -> Application {
+    with_samples().create()
+}
+
+async fn text() -> laravel::Result<String> {
+    Ok(Note::find(1).await?.expect("the note").body)
+}
+
+#[laravel::test(app = create)]
+async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let cal = account("Cal", CONTRIBUTOR).await?;
+    cal.give_permission_to("edit_notes").await?;
+    assert!(Access::for_user(&eve).await?.can(UNFILTERED_HTML).await?);
+
+    let typed = [("title", "Bread"), ("body", "<p>Rise</p><script>steal()</script>")];
+    let mut by_cal = Browser::of(&app, &cal).await;
+    by_cal.saves(&format!("{LIST}/new"), &typed).await.assert_redirect();
+    assert!(!text().await?.contains("<script"), "{}", text().await?);
+
+    let mut by_eve = Browser::of(&app, &eve).await;
+    by_eve.saves(FORM, &typed).await.assert_redirect();
+    assert!(text().await?.contains("<script"));
+
+    // Cal changes the title and leaves the text as it stands: it is kept to the letter.
+    by_cal.saves(FORM, &[("title", "Rye bread")]).await.assert_redirect();
+    assert!(text().await?.contains("<script"));
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_change_keeps_what_the_note_said_before(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    let new = [("title", "One"), ("body", "<p>First</p>")];
+    browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
+    browser.saves(FORM, &[("title", "Two")]).await.assert_redirect();
+    // A tick box is no word of the note, and makes no version.
+    browser.saves(FORM, &[("public", "1")]).await.assert_redirect();
+
+    let form = browser.page(FORM).await["props"].to_string();
+    assert!(form.contains("\"revisions\":1"), "{form}");
+    let screen = browser.page(&format!("{LIST}/1/revisions")).await["props"].to_string();
+    assert!(!screen.contains("First"), "the words are asked for one at a time");
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    let new = [("title", "A <b> title"), ("body", "<p>First</p>")];
+    browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
+
+    app.get("/notes/1").await.assert_not_found();
+    app.get("/admin/notes/1/preview").await.assert_redirect();
+    let preview = browser.get("/admin/notes/1/preview").await;
+    preview.assert_ok();
+    let preview = preview.text();
+    assert!(
+        preview.contains("<h1>A &lt;b&gt; title</h1>") && preview.contains("<p>First</p>"),
+        "{preview}"
+    );
+
+    browser.saves(FORM, &[("public", "1")]).await.assert_redirect();
+    assert_eq!(app.get("/notes/1").await.text(), preview);
+
+    Ok(())
+}

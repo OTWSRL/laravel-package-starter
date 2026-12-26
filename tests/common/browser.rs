@@ -158,6 +158,14 @@ impl<'a> Browser<'a> {
         self.send(self.app.post(format!("{list}/bulk")).form(sent)).await
     }
 
+    /// Presses a button of a card, as the admin's script does. `body` has `values`, by the names of the card's fields,
+    /// and on a card of a list or a record `action`, which button it was.
+    pub async fn presses(&mut self, path: &str, body: Value) -> &TestResponse {
+        let request = self.app.post(path).header("accept", "application/json");
+
+        self.send(request.json(body)).await
+    }
+
     /// The line that stands above the next page after a change, which is asked for at `path`.
     pub async fn told(&mut self, path: &str) -> String {
         let page = self.page(path).await;
