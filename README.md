@@ -102,7 +102,8 @@ there, the next run stops and says what to do. It drops nothing by itself.
 ## Working on it
 
 ```sh
-SITE_PASSWORD=<one you choose> ./tools/serve.sh   # the example site, on http://127.0.0.1:8931/admin
+read -rs SITE_PASSWORD && export SITE_PASSWORD   # type a password of your own for the example's accounts
+./tools/serve.sh                                  # the example site, on http://127.0.0.1:8931/admin
 ./test-all.sh --quick                             # before each push
 ./test-all.sh                                     # before each release
 ```

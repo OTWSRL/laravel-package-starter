@@ -97,18 +97,18 @@ async fn a_writer_ticks_everything_and_nothing_of_it_is_done(app: Application) -
 
     // Neither is theirs to say, their own included.
     for action in ["show", "hide", "publish"] {
-        browser.bulk(action, &[own]).await.assert_forbidden();
+        browser.bulk(LIST, action, &[own]).await.assert_forbidden();
     }
-    browser.bulk("delete", &[own, others]).await.assert_redirect();
+    browser.bulk(LIST, "delete", &[own, others]).await.assert_redirect();
     assert_eq!(
-        browser.told().await,
+        browser.told(LIST).await,
         "1 of the site notices you ticked can't be deleted by you, so none was. You can delete your own while they \
          wait."
     );
     assert_eq!(stored().await?.len(), 2);
 
-    browser.bulk("delete", &[own]).await.assert_redirect();
-    assert_eq!(browser.told().await, "1 site notice deleted.");
+    browser.bulk(LIST, "delete", &[own]).await.assert_redirect();
+    assert_eq!(browser.told(LIST).await, "1 site notice deleted.");
     assert_eq!(stored().await?.len(), 1);
 
     Ok(())

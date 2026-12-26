@@ -10,7 +10,7 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
 1. **Copy it** into a folder named after your crate:
 
    ```sh
-   git clone --depth 1 <the address of this repository> laravel-recipes
+   git clone --depth 1 https://github.com/OTWSRL/laravel-package-starter laravel-recipes
    cd laravel-recipes
    ```
 
@@ -39,10 +39,12 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
 
    ```sh
    ./test-all.sh --quick
-   SITE_PASSWORD=<one you choose> ./tools/serve.sh
+   read -rs SITE_PASSWORD && export SITE_PASSWORD
+   ./tools/serve.sh
    ```
 
-   Open http://127.0.0.1 with the port the script prints, at `/admin`, and sign in as `editor@example.test`.
+   `read` waits for a password of your own, and shows nothing of it. Open the address that the script prints, and sign in
+   as `editor@example.test` with that password.
 
 5. **Make it yours.** Change it in this order, and run `cargo test` after each step:
 

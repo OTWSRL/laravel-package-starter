@@ -1,0 +1,9 @@
+[package]
+name = "laravel-links"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database"] }
+otwdesign-laravel-admin = "0.2"

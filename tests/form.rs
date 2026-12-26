@@ -107,7 +107,7 @@ async fn a_form_somebody_else_saved_meanwhile_is_not_saved_over_it(app: Applicat
 
     assert_eq!(stored().await?[0].title, "One");
     assert_eq!(
-        other.told().await,
+        other.told(LIST).await,
         "Site notice was changed after this form was opened, so nothing was saved. The form shows it as it is now: \
          make your change again."
     );
@@ -126,9 +126,9 @@ async fn a_record_whose_time_is_over_can_be_changed_and_not_shown(app: Applicati
         .await?;
     let mut browser = Browser::of(&app, &eve).await;
 
-    browser.bulk("show", &[id]).await.assert_redirect();
+    browser.bulk(LIST, "show", &[id]).await.assert_redirect();
     assert_eq!(
-        browser.told().await,
+        browser.told(LIST).await,
         "The time of a site notice you ticked is over, so none was shown. Give it a later one first."
     );
     // The box has whole minutes and this moment has seconds. A time that nobody touched is still the one it was.
@@ -149,8 +149,8 @@ async fn what_is_no_number_is_no_record(app: Application) -> laravel::Result<()>
     for made_up in [format!("0{id}"), format!("+{id}"), "x".to_owned(), (id + 1).to_string()] {
         browser.get(&format!("{LIST}/{made_up}/edit")).await.assert_not_found();
     }
-    browser.bulk("delete", &[id + 1]).await.assert_redirect();
-    assert_eq!(browser.told().await, "Those site notices are gone already.");
+    browser.bulk(LIST, "delete", &[id + 1]).await.assert_redirect();
+    assert_eq!(browser.told(LIST).await, "Those site notices are gone already.");
 
     Ok(())
 }

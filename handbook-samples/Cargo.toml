@@ -1,0 +1,39 @@
+# The samples of the Package Handbook, compiled and tested. `check.py` compares each one on a page with its source here
+# or in the starter package around this folder. None of it is published.
+[workspace]
+members = ["first-package"]
+
+[package]
+name = "handbook-samples"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = [
+    "inertia",
+    "minijinja",
+    "database-sqlite",
+] }
+otwdesign-laravel-admin = "0.2"
+otwdesign-laravel-content = "0.2"
+otwdesign-laravel-mailer = "0.1"
+otwdesign-laravel-media = "0.1"
+otwdesign-laravel-otp = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+spatie-laravel-permission = "0.1.7"
+tracing = "0.1.40"
+
+[dev-dependencies]
+laravel-links = { path = "first-package" }
+
+# Until the five packages are on crates.io in these versions, they are taken from beside the starter package.
+[patch.crates-io]
+otwdesign-laravel-admin = { path = "../../laravel-admin-rust" }
+otwdesign-laravel-content = { path = "../../laravel-content-rust" }
+otwdesign-laravel-mailer = { path = "../../laravel-mailer-rust" }
+otwdesign-laravel-media = { path = "../../laravel-media-rust" }
+otwdesign-laravel-otp = { path = "../../laravel-otp-rust" }

@@ -92,7 +92,7 @@ async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
 
             while_it_waits(id, async || editor.remove_role(EDITOR).await.map(drop), async {
                 let answer = if name == "Ticks" {
-                    browser.bulk("show", &[id]).await
+                    browser.bulk(LIST, "show", &[id]).await
                 } else {
                     browser.sends(&form_of(id), &form, &[("title", "Changed")]).await
                 };
@@ -133,7 +133,7 @@ async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()
                 Ok(())
             },
             async {
-                browser.bulk("show", &[id]).await.assert_forbidden();
+                browser.bulk(LIST, "show", &[id]).await.assert_forbidden();
             },
         )
         .await?;
@@ -167,11 +167,11 @@ async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
                     .map(drop)
             },
             async {
-                browser.bulk("show", &ids).await.assert_redirect();
+                browser.bulk(LIST, "show", &ids).await.assert_redirect();
             },
         )
         .await?;
-        assert_eq!(browser.told().await, "2 site notices on the site now.");
+        assert_eq!(browser.told(LIST).await, "2 site notices on the site now.");
 
         Ok::<_, laravel::Error>(())
     })
@@ -204,7 +204,7 @@ async fn of_two_saves_at_once_one_is_told() -> laravel::Result<()> {
                     other.sends(&again, &also, &other_title).await.assert_redirect();
                 }
             );
-            let told = [one.told().await, other.told().await];
+            let told = [one.told(LIST).await, other.told(LIST).await];
             let refused = told.iter().filter(|said| said.contains("nothing was saved")).count();
             assert_eq!(refused, 1, "{told:?}");
             let kept = &stored().await?[0].title;

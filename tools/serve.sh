@@ -1,7 +1,8 @@
 #!/bin/sh
 # Starts the example site with a new database, on http://127.0.0.1:8931:
 #
-#   SITE_PASSWORD=<one you choose> ./tools/serve.sh
+#   read -rs SITE_PASSWORD && export SITE_PASSWORD     # type a password of your own: nothing of it is shown
+#   ./tools/serve.sh
 #
 # The admin is at /admin, for these accounts, each with that password: administrator@example.test,
 # editor@example.test, contributor@example.test and subscriber@example.test.
@@ -17,7 +18,8 @@ root=$(pwd)
 port=8931
 
 if [ -z "${SITE_PASSWORD:-}" ]; then
-    echo "Choose a password for the example accounts: SITE_PASSWORD=<one you choose> ./tools/serve.sh" >&2
+    echo "Choose a password for the example accounts. Run this line, type it, and start this script again:" >&2
+    echo "  read -rs SITE_PASSWORD && export SITE_PASSWORD" >&2
     exit 2
 fi
 

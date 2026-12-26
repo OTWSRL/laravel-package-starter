@@ -111,8 +111,8 @@ async fn an_editor_shows_takes_down_and_deletes_several(app: Application) -> lar
         ("hide", "2 site notices taken down.", 0),
         ("delete", "2 site notices deleted.", 0),
     ] {
-        browser.bulk(action, &ids).await.assert_redirect();
-        assert_eq!(browser.told().await, said);
+        browser.bulk(LIST, action, &ids).await.assert_redirect();
+        assert_eq!(browser.told(LIST).await, said);
         assert_eq!(stored().await?.iter().filter(|record| record.showing).count(), shown);
     }
     let kept: Vec<i64> = stored().await?.iter().map(|record| record.id).collect();
