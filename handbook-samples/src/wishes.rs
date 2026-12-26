@@ -2,11 +2,12 @@
 
 use laravel::container::Registrar;
 use laravel::http::middleware::{LimitBody, Throttle};
+use laravel::mail::Message;
 use laravel::prelude::*;
-use laravel::rate_limit::Limit;
+use laravel::rate_limit::{self, Limit};
 use laravel::time::ToSpan;
 use laravel::view::View;
-use laravel::{cache, db};
+use laravel::{cache, db, mail};
 
 /// The most wishes that wait. Nobody reads more, and nobody fills the table.
 const ROOM: u64 = 500;
@@ -43,6 +44,8 @@ struct Wish {
     title: String,
     #[validate(max_length(500))]
     why: Option<String>,
+    #[validate(email, max_length(190))]
+    email: Option<String>,
 }
 
 /// `POST /wishes`: keeps the wish, as the text it is.
@@ -52,9 +55,27 @@ async fn send(Valid(wish): Valid<Wish>) -> laravel::Result<Redirect> {
         db::table("wishes")
             .insert(db::values! { title: wish.title, why: wish.why.unwrap_or_default(), sent_at: laravel::now() })
             .await?;
+        if let Some(address) = &wish.email {
+            thank(address).await?;
+        }
     }
 
     Ok(Redirect::to("/wishes").with("told", "Thank you. We read every wish."))
+}
+
+/// Writes to the address that a visitor typed. It may be somebody else's, so nobody gets more than two of these a day, and
+/// none of the visitor's words are in it.
+async fn thank(address: &str) -> laravel::Result<()> {
+    let key = format!("wishes.mail:{}", address.to_lowercase());
+    if rate_limit::attempt(&key, Limit::per_day(2)).await?.is_err() {
+        return Ok(());
+    }
+    let letter = Message::new()
+        .subject("Your wish")
+        .text("Thank you for your wish. We read every one.");
+    mail::to(address).queue(letter).await?;
+
+    Ok(())
 }
 
 /// Takes away what nobody answered in thirty days. A schedule runs it.

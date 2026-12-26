@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use handbook_samples::wishes::forget_old_wishes;
-use laravel::db;
+use laravel::mail::Message;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
+use laravel::{db, mail};
 
 fn create() -> Application {
     with_samples().create()
@@ -75,6 +76,19 @@ async fn a_visit_within_the_minute_asks_nothing(app: Application) -> laravel::Re
         .assert_redirect();
     app.travel(61.seconds());
     app.get("/wishes").await.assert_see_html("1 wishes wait");
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn nobody_is_flooded_with_mail_through_the_form(app: Application) -> laravel::Result<()> {
+    let letters = mail::fake();
+    for address in ["ben@example.test", "Ben@example.test", "BEN@example.test"] {
+        let form = [("title", "Emma"), ("why", "Buy pills"), ("email", address)];
+        app.post("/wishes").form(form).await.assert_redirect();
+    }
+    letters.assert_queued_times::<Message>(2);
+    assert_eq!(waiting().await?, 3);
 
     Ok(())
 }

@@ -13,6 +13,7 @@
         {{ csrf_field() }}
         <p><label>Title <input name="title" maxlength="120" required value="{{ old('title') }}"></label></p>
         <p><label>Why? <textarea name="why" maxlength="500">{{ old('why') }}</textarea></label></p>
+        <p><label>Your email address <input name="email" type="email" maxlength="190" value="{{ old('email') }}"></label></p>
         <p><button>Send</button></p>
     </form>
 </body>
