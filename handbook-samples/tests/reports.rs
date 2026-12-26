@@ -25,6 +25,9 @@ async fn a_page_is_in_the_menu_of_whoever_may_open_it(app: Application) -> larav
             assert_eq!(browser.get("/admin/reports/years").await.json(), json!([]));
         } else {
             page.assert_forbidden();
+            for page in ["/admin/reports/years", "/admin/reports/secret"] {
+                browser.get(page).await.assert_forbidden();
+            }
         }
     }
     app.get("/admin/reports").await.assert_redirect();

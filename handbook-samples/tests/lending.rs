@@ -31,6 +31,13 @@ async fn a_loan_sends_one_letter_and_a_refused_one_none() -> laravel::Result<()>
     assert!(!lend(emma, "eve@example.test".to_owned()).await?);
     letters.assert_sent_times::<Message>(1);
     assert_eq!(take_back(emma).await?, 1);
+    // A job that was made before the book came back finds nothing to write.
+    let loan: Option<i64> = db::table("loans").value("id").await?;
+    let late = Letter {
+        loan: loan.unwrap_or_default(),
+    };
+    late.dispatch().await?;
+    letters.assert_sent_times::<Message>(1);
     assert!(lend(emma, "eve@example.test".to_owned()).await?);
 
     Ok(())

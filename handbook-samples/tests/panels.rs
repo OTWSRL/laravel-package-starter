@@ -7,8 +7,10 @@ use handbook_samples::printers::Printer;
 use laravel::db;
 use laravel::hash;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
 use otwdesign_admin::capability::{ADMINISTRATOR, EDITOR};
 use serde_json::json;
+use spatie_permission::HasRoles;
 
 fn create() -> Application {
     with_samples().create()
@@ -66,6 +68,7 @@ async fn whoever_has_a_watchword_is_asked_for_it(app: Application) -> laravel::R
 #[laravel::test(app = create)]
 async fn a_card_shows_more_to_whoever_typed_their_password_lately(app: Application) -> laravel::Result<()> {
     let ada = account("Ada", ADMINISTRATOR).await?;
+    let eve = account("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &ada).await;
     let new = [("name", "Desk"), ("host", "10.0.0.7")];
     browser.saves("/admin/printers/new", &new).await.assert_redirect();
@@ -86,6 +89,22 @@ async fn a_card_shows_more_to_whoever_typed_their_password_lately(app: Applicati
         .presses(at, json!({ "action": "other" }))
         .await
         .assert_not_found();
+
+    // Somebody who holds the capability and doesn't manage users sees the card, and no form.
+    eve.give_permission_to("manage_printers").await?;
+    let mut hers = Browser::of(&app, &eve).await;
+    hers.get("/admin/printers/1/edit").await.assert_forbidden();
+    let card = hers.page(at).await["props"].to_string();
+    assert!(
+        card.contains("10.0.0.7") && !card.contains("Show the address"),
+        "{card}"
+    );
+    app.travel(16.minutes());
+    let card = hers.page(at).await["props"].to_string();
+    assert!(
+        !card.contains("10.0.0.7") && card.contains("Show the address"),
+        "{card}"
+    );
 
     Ok(())
 }

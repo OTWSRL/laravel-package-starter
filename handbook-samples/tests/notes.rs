@@ -40,6 +40,17 @@ async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Appl
     by_cal.saves(FORM, &[("title", "Rye bread")]).await.assert_redirect();
     assert!(text().await?.contains("<script"));
 
+    // Eve takes the script out while Cal has the form open. His save doesn't bring it back.
+    let form = by_cal.form(FORM).await;
+    by_eve.saves(FORM, &[("body", "<p>Rise</p>")]).await.assert_redirect();
+    by_cal
+        .sends(FORM, &form, &[("title", "White bread")])
+        .await
+        .assert_redirect();
+    let told = by_cal.told(FORM).await;
+    assert!(told.contains("changed"), "{told}");
+    assert_eq!(text().await?, "<p>Rise</p>");
+
     Ok(())
 }
 

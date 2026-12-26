@@ -79,6 +79,8 @@ test('the settings ask for an address only while somebody is to be told', async 
     await tells.check();
     await page.getByLabel('Send it to').fill('desk@example.test');
     await page.getByRole('button', { name: 'Save Changes' }).click();
+    // A page that is left while a save is on its way can end it.
+    await expect(page.getByText('Settings saved.')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Send it to')).toHaveValue('desk@example.test');
 });

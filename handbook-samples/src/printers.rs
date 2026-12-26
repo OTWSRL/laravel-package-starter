@@ -80,6 +80,11 @@ impl Resource for Printers {
         true
     }
 
+    /// A record has a page with its card alone, for whoever may see the list and not change it.
+    fn viewable(&self) -> bool {
+        true
+    }
+
     async fn fields(&self, _: &Request, _: Option<&str>) -> laravel::Result<Vec<Field>> {
         Ok(vec![
             Field::text("name", "Name").required().max(80),

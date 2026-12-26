@@ -6,7 +6,7 @@ use common::*;
 use laravel::db;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use otwdesign_admin::capability::EDITOR;
+use otwdesign_admin::capability::{EDITOR, SUBSCRIBER};
 use serde_json::json;
 
 const LIST: &str = "/admin/books";
@@ -106,6 +106,9 @@ async fn a_form_judges_what_only_the_package_knows(app: Application) -> laravel:
     assert_eq!(form["owner"], owner);
     let names = browser.get("/admin/book-tags?lookup=tags&s=ry").await;
     assert_eq!(names.json(), json!([["rye", 1]]));
+    let sue = account("Sue", SUBSCRIBER).await?;
+    let mut hers = Browser::of(&app, &sue).await;
+    hers.get("/admin/book-tags?lookup=tags&s=ry").await.assert_forbidden();
 
     Ok(())
 }
