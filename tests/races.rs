@@ -5,45 +5,14 @@ mod common;
 use common::*;
 use laravel::db;
 use laravel::model::update;
-use laravel::time::ToSpan;
 use otwdesign_admin::capability::{CONTRIBUTOR, EDITOR};
 use spatie_permission::HasRoles;
-
-/// Holds the record `id` while `then` begins, does `meanwhile`, and lets go: `then` waited behind it.
-async fn while_it_waits(
-    id: i64,
-    meanwhile: impl AsyncFnOnce() -> laravel::Result<()>,
-    then: impl Future<Output = ()>,
-) -> laravel::Result<()> {
-    let (holds, held) = tokio::sync::oneshot::channel();
-    let holder = async {
-        db::transaction(async |_| {
-            db::table("site_notices")
-                .filter(db::col("id").eq(id))
-                .update(db::values! { updated_at: laravel::now().timestamp() })
-                .await?;
-            let _ = holds.send(());
-            // Long enough for the other to be at the row, and well within the five seconds it has.
-            laravel::task::sleep(700.milliseconds()).await;
-
-            meanwhile().await
-        })
-        .await
-    };
-    let waiter = async {
-        let _ = held.await;
-        then.await;
-    };
-    let (held, ()) = tokio::join!(holder, waiter);
-
-    held
-}
 
 /// A contributor changes the text of a record while an editor, who read the old one, says that the site shows it.
 /// Whichever comes second must not put a text on the site that nobody who may publish has seen.
 #[laravel::test]
 async fn a_text_nobody_looked_at_is_never_shown() -> laravel::Result<()> {
-    let own = Own::new("site_notices_shown").await?;
+    let own = own("site_notices_shown").await?;
     let app = &own.app;
     app.scope(async || {
         let cal = account("Cal", CONTRIBUTOR).await?;
@@ -52,6 +21,7 @@ async fn a_text_nobody_looked_at_is_never_shown() -> laravel::Result<()> {
         let form = browser.form(&form_of(id)).await;
 
         while_it_waits(
+            "site_notices",
             id,
             async || {
                 db::table("site_notices")
@@ -81,7 +51,7 @@ async fn a_text_nobody_looked_at_is_never_shown() -> laravel::Result<()> {
 /// Somebody loses their role while their change waits for the row, a tick in the list or a form.
 #[laravel::test]
 async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
-    let own = Own::new("site_notices_roles").await?;
+    let own = own("site_notices_roles").await?;
     let app = &own.app;
     app.scope(async || {
         for name in ["Ticks", "Saves"] {
@@ -90,14 +60,19 @@ async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
             let mut browser = Browser::of(app, &editor).await;
             let form = browser.form(&form_of(id)).await;
 
-            while_it_waits(id, async || editor.remove_role(EDITOR).await.map(drop), async {
-                let answer = if name == "Ticks" {
-                    browser.bulk(LIST, "show", &[id]).await
-                } else {
-                    browser.sends(&form_of(id), &form, &[("title", "Changed")]).await
-                };
-                answer.assert_forbidden();
-            })
+            while_it_waits(
+                "site_notices",
+                id,
+                async || editor.remove_role(EDITOR).await.map(drop),
+                async {
+                    let answer = if name == "Ticks" {
+                        browser.bulk(LIST, "show", &[id]).await
+                    } else {
+                        browser.sends(&form_of(id), &form, &[("title", "Changed")]).await
+                    };
+                    answer.assert_forbidden();
+                },
+            )
             .await?;
         }
         let kept: Vec<(String, bool)> = stored()
@@ -117,7 +92,7 @@ async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
 /// Somebody becomes a contributor meanwhile. They still write records, and no longer say what the site shows.
 #[laravel::test]
 async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()> {
-    let own = Own::new("site_notices_lower").await?;
+    let own = own("site_notices_lower").await?;
     let app = &own.app;
     app.scope(async || {
         let eve = account("Eve", EDITOR).await?;
@@ -125,6 +100,7 @@ async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()
         let mut browser = Browser::of(app, &eve).await;
 
         while_it_waits(
+            "site_notices",
             id,
             async || {
                 eve.remove_role(EDITOR).await?;
@@ -150,7 +126,7 @@ async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()
 /// one of the two, and the change that was made here is made again.
 #[laravel::test]
 async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
-    let own = Own::new("site_notices_again").await?;
+    let own = own("site_notices_again").await?;
     let app = &own.app;
     app.scope(async || {
         let eve = account("Eve", EDITOR).await?;
@@ -158,6 +134,7 @@ async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
         let mut browser = Browser::of(app, &eve).await;
 
         while_it_waits(
+            "site_notices",
             ids[1],
             async || {
                 db::table("site_notices")
@@ -183,7 +160,7 @@ async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
 /// Two forms of one record are saved at the same moment: one is kept, and the other is told.
 #[laravel::test]
 async fn of_two_saves_at_once_one_is_told() -> laravel::Result<()> {
-    let own = Own::new("site_notices_saves").await?;
+    let own = own("site_notices_saves").await?;
     let app = &own.app;
     app.scope(async || {
         let mut eve = account("Eve", EDITOR).await?;

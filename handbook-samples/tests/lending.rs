@@ -102,3 +102,32 @@ async fn whoever_manages_users_is_told(app: Application) -> laravel::Result<()> 
 
     Ok(())
 }
+
+/// Whoever lends a book waits for somebody who is lending it, and then finds that loan.
+#[laravel::test]
+async fn a_book_goes_to_one_reader() -> laravel::Result<()> {
+    let own = own("handbook_samples_lending").await?;
+    own.app
+        .scope(async || {
+            let emma = book("Emma").await?;
+            while_it_waits(
+                "books",
+                emma,
+                async || {
+                    let now = laravel::now().timestamp();
+                    db::table("loans")
+                        .insert(db::values! { book_id: emma, reader: "ben@example.test", lent_at: now })
+                        .await
+                        .map(drop)
+                },
+                async { assert!(!lend(emma, "eve@example.test".to_owned()).await.unwrap()) },
+            )
+            .await?;
+            assert_eq!(db::table("loans").count().await?, 1);
+
+            Ok::<_, laravel::Error>(())
+        })
+        .await?;
+
+    own.drop().await
+}

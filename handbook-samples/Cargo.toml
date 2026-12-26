@@ -31,6 +31,8 @@ tracing = "0.1.40"
 
 [dev-dependencies]
 laravel-links = { path = "first-package" }
+# Two requests at the same moment.
+tokio = { version = "1", features = ["macros", "sync"] }
 
 # Until the five packages are on crates.io in these versions, they are taken from beside the starter package.
 [patch.crates-io]

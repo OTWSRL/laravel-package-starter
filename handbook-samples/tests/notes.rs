@@ -4,6 +4,7 @@ mod common;
 
 use common::*;
 use handbook_samples::notes::{Note, import};
+use laravel::db;
 use laravel::testing::prelude::*;
 use otwdesign_admin::capability::{CONTRIBUTOR, EDITOR};
 use otwdesign_admin::{Access, capability::UNFILTERED_HTML};
@@ -101,4 +102,47 @@ async fn what_another_program_wrote_is_filtered() -> laravel::Result<()> {
     assert_eq!(text().await?, "<p>Come <b>in</b></p>");
 
     Ok(())
+}
+
+/// The same, when his save is at the note already and waits for hers.
+#[laravel::test]
+async fn a_script_that_was_taken_out_meanwhile_stays_out() -> laravel::Result<()> {
+    let own = own("handbook_samples_notes").await?;
+    let app = &own.app;
+    app.scope(async || {
+        let eve = account("Eve", EDITOR).await?;
+        let cal = account("Cal", CONTRIBUTOR).await?;
+        cal.give_permission_to("edit_notes").await?;
+        let new = [("title", "Bread"), ("body", "<p>Rise</p><script>steal()</script>")];
+        let mut by_eve = Browser::of(app, &eve).await;
+        by_eve.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
+        let mut by_cal = Browser::of(app, &cal).await;
+        let form = by_cal.form(FORM).await;
+
+        while_it_waits(
+            "notes",
+            1,
+            async || {
+                db::table("notes")
+                    .filter(db::col("id").eq(1))
+                    .update(db::values! { body: "<p>Rise</p>" })
+                    .await
+                    .map(drop)
+            },
+            async {
+                by_cal
+                    .sends(FORM, &form, &[("title", "White bread")])
+                    .await
+                    .assert_redirect();
+            },
+        )
+        .await?;
+        let note = Note::find(1).await?.expect("the note");
+        assert_eq!((note.title.as_str(), note.body.as_str()), ("Bread", "<p>Rise</p>"));
+
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+
+    own.drop().await
 }

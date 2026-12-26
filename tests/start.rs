@@ -49,7 +49,7 @@ async fn the_site_shows_as_many_as_were_set_the_newest_first() -> laravel::Resul
 /// to do, and goes through once that was done.
 #[laravel::test]
 async fn a_migration_that_was_cut_short_says_what_to_do() -> laravel::Result<()> {
-    let own = Own::new("site_notices_cut").await?;
+    let own = own("site_notices_cut").await?;
     own.app
         .scope(async || {
             db::default_connection()?.schema().drop("site_notices_settings").await?;

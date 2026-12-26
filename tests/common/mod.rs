@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod browser;
+pub mod own;
 
 use laravel::db;
 use laravel::foundation::ApplicationBuilder;
@@ -11,6 +12,7 @@ use laravel::model;
 use laravel::testing::prelude::*;
 
 pub use browser::*;
+pub use own::*;
 
 laravel::db::migrations!(fn migrations = "tests/migrations");
 
@@ -73,62 +75,9 @@ pub fn create() -> Application {
     builder().create()
 }
 
-/// A database that one test has to itself, with every table in it, and an application that runs on it as one that is
-/// served does. In the environment `testing` everything a test does is one transaction, so nothing there ever waits
-/// for anything else.
-pub struct Own {
-    there: Application,
-    name: &'static str,
-    pub app: Application,
-}
-
-impl Own {
-    pub async fn new(name: &'static str) -> laravel::Result<Self> {
-        let (connection, url) = database();
-        let there = host(&url).create();
-        let url = if connection == "sqlite" {
-            let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.sqlite"));
-            for ending in ["", "-wal", "-shm"] {
-                let _ = std::fs::remove_file(format!("{}{ending}", file.display()));
-            }
-
-            format!("sqlite://{}?mode=rwc", file.display())
-        } else {
-            let (server, _) = url.rsplit_once('/').expect("the address names a database");
-            run_on(&there, &format!("drop database if exists {name}")).await?;
-            run_on(&there, &format!("create database {name}")).await?;
-
-            format!("{server}/{name}")
-        };
-        let app = with_this_package(host(&url)).with_env("APP_ENV", "staging").create();
-        app.command("migrate --force").await.assert_exit_code(0);
-
-        Ok(Self { there, name, app })
-    }
-
-    /// Takes the database away.
-    pub async fn drop(self) -> laravel::Result<()> {
-        self.app
-            .scope(async || {
-                db::manager().shutdown().await;
-
-                Ok::<_, laravel::Error>(())
-            })
-            .await?;
-        if database().0 != "sqlite" {
-            run_on(&self.there, &format!("drop database if exists {}", self.name)).await?;
-        }
-
-        Ok(())
-    }
-}
-
-/// Runs `sql`, whose text is a test's own.
-async fn run_on(app: &Application, sql: &str) -> laravel::Result<()> {
-    let sql = db::AssertSqlSafe(sql.to_owned());
-
-    app.scope(async || db::default_connection()?.query(sql).unprepared().await.map(drop))
-        .await
+/// A database that one test has to itself, with this package in it.
+pub async fn own(name: &'static str) -> laravel::Result<Own> {
+    Own::new(name, &database().1, |url| with_this_package(host(url))).await
 }
 
 // ── What is stored ──────────────────────────────────────────────────────────────────────────
