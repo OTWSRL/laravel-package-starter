@@ -8,7 +8,7 @@ readme = "README.md"
 license = "GPL-2.0-or-later"
 keywords = ["laravel", "admin", "cms", "notices"]
 categories = ["web-programming"]
-include = ["/src/", "/database/migrations/", "/build.rs", "/README.md", "/LICENSE", "/NOTICE", "!.DS_Store"]
+include = ["/src/", "/database/migrations/", "/resources/", "/build.rs", "/README.md", "/LICENSE", "/NOTICE", "!.DS_Store"]
 
 # The crate asks Laravel for its `database` feature without naming a server, and that builds only once
 # some crate picks one. An application does; a build of the crate alone has to.

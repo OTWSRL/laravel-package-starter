@@ -71,6 +71,9 @@ What is this package's to do:
 - `Access::can` is asked with what was true when the request arrived, inside a change that waited.
 - A new field is in the form and not in `values()`, so an edit screen shows it empty and the next save empties it.
 - A text column is longer in the form than in the table. MySQL refuses the save, or cuts the text.
+- The mark of what the form showed (`seen`) is taken for a protection. A program leaves it out: test with `by_hand` too.
+- A page has a view, and `include` in `Cargo.toml` or `build.rs` doesn't name its folder.
+- `daily_at("07:00")` is taken for the time of the place. The scheduler knows UTC alone.
 - A test passes with the protection taken out. Take it out once, and see the test fail.
 - A migration that was released is edited. Sites that ran it never run it again.
 - A capability is added, and nobody has it: `admin:install` has to run after the update. Say so in the README.
@@ -87,7 +90,8 @@ What is this package's to do:
 
 ## Where to read more
 
-The handbook for packages explains each of these with samples. All of it is Markdown: its site has a list of every page
+The handbook for packages explains each of these with samples. Each says at its top which file it is from: the
+`handbook-samples` are in the starter package's repository and not in a copy that was renamed. All of it is Markdown: its site has a list of every page
 in `/llms.txt` and the whole text in `/llms-full.txt`. The admin's own documentation is in its README and in its public
 types: `cargo doc --open -p otwdesign-laravel-admin`.
 

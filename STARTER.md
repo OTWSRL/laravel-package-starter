@@ -1,8 +1,8 @@
 # Begin a package of your own
 
 This repository is a whole, small package. It has a list with a form, roles, a settings screen, a job that sends mail, a
-migration, an example site and tests. Copy it, give it your name, and change it piece by piece. The tests stay green all
-the way, so you always know which change broke something.
+migration, an example site and tests. Copy it, give it your name, and change it piece by piece. Its tests tell you
+which change broke something.
 
 You need Rust 1.99 or newer, Python 3, git, and Node 22 for the browser tests. Docker is needed for the tests on
 PostgreSQL, MySQL and MariaDB, and for nothing else.
@@ -30,6 +30,9 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
    says so and changes nothing. Take two words then: `"club event" "club events"`. What people read is in `label` and
    `noun` in `src/screen.rs`, and you can shorten it there to "Events" afterwards.
 
+   Your copy has no `handbook-samples` any more, which holds the whole code behind the handbook's samples. Keep a second
+   copy of this repository to look things up in.
+
 3. **Begin a history of your own**:
 
    ```sh
@@ -50,15 +53,17 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
    `read` waits for a password of your own, and shows nothing of it. Open the address that the script prints, and sign in
    as `editor@example.test` with that password.
 
-5. **Make it yours.** Change it in this order, and run `cargo test` after each step:
+5. **Make it yours.** Put your own beside what is there, and take the old out last. Then it builds after every step, and
+   `cargo test` tells you what the step broke:
 
    | Step | File |
    | --- | --- |
-   | The columns of the table | `database/migrations/`, then the model in `src/recipe.rs` |
+   | Your columns, beside the old ones | `database/migrations/`, then the model in `src/recipe.rs` |
    | The form, the list and the rules of a save | `src/screen.rs` |
+   | A test for each. The first file makes the records that all tests use | `tests/common/mod.rs`, `tests/` |
    | Who may do what | `src/capability.rs`, `src/writer.rs` |
-   | The settings, or take the screen out | `src/settings.rs`, `src/lib.rs` |
-   | The mail, or take it out | `src/tell.rs`, `src/lib.rs` |
+   | Take out the old columns, and the settings and the mail if you don't need them | their files, `src/lib.rs`, `tests/` |
+   | The example site and the browser tests | `site/src/app.rs`, `site/resources/`, `tools/serve.sh`, `e2e/` |
    | The texts | `README.md`, the first lines of `Cargo.toml` |
 
 An agent does steps 2 to 5 for you: open the folder with it, say what the package is for, and tell it to read `AGENTS.md`

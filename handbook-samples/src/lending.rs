@@ -18,7 +18,11 @@ const LETTERS: &str = "lending.letters";
 pub(crate) fn register(app: &mut Registrar) {
     app.admin().mail_line(LETTERS);
     app.discover(env!("CARGO_CRATE_NAME"));
-    app.schedule().command("lending:remind").daily_at("07:00");
+    // The scheduler knows UTC alone. So it asks each hour, and this says yes when it is seven in the library.
+    app.schedule()
+        .command("lending:remind")
+        .hourly()
+        .when(async || -> laravel::Result<bool> { Ok(laravel::now().in_tz("Europe/Rome")?.hour() == 7) });
     app.routing().web(|route| {
         route.get("/healthy", healthy);
     });

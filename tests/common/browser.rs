@@ -184,6 +184,15 @@ pub struct Form {
     values: Vec<(String, String)>,
 }
 
+impl Form {
+    /// The same form as a program sends it, without the mark of what the page showed. The admin and the package can't tell
+    /// then whether the record has changed since, so every other check has to hold by itself.
+    #[must_use]
+    pub fn by_hand(self) -> Self {
+        Self { seen: None, ..self }
+    }
+}
+
 /// What a form was refused with, field by field.
 pub fn refused(response: &TestResponse) -> String {
     response

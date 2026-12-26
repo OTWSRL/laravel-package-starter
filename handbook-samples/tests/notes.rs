@@ -31,7 +31,11 @@ async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Appl
     let typed = [("title", "Bread"), ("body", "<p>Rise</p><script>steal()</script>")];
     let mut by_cal = Browser::of(&app, &cal).await;
     by_cal.saves(&format!("{LIST}/new"), &typed).await.assert_redirect();
-    assert_eq!(text().await?, "<p>Rise</p>steal()", "the tag goes, and its words stay as text");
+    assert_eq!(
+        text().await?,
+        "<p>Rise</p>steal()",
+        "the tag goes, and its words stay as text"
+    );
 
     let mut by_eve = Browser::of(&app, &eve).await;
     by_eve.saves(FORM, &typed).await.assert_redirect();

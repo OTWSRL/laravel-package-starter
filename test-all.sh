@@ -51,7 +51,7 @@ printf '%s\n' "$packed" | while IFS= read -r file; do
         exit 1
     fi
 done
-git ls-files -- src database/migrations build.rs | while IFS= read -r file; do
+git ls-files -- src database/migrations resources build.rs | while IFS= read -r file; do
     if ! printf '%s\n' "$packed" | grep -qxF -- "$file"; then
         echo "The crate would be published without $file." >&2
         exit 1

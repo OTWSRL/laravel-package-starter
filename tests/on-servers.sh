@@ -13,12 +13,18 @@ ask() {
         mysql | mariadb) docker exec "site-notices-tests-$server-1" "$server" -uroot -N -B -e "$*" ;;
     esac
 }
-# The database of the tests, and the copies of it that the framework makes for tests that run side by side.
+# The database of the tests, the copies of it that the framework makes for tests that run side by side, and those that one
+# test has to itself.
 drop_all() {
     for server in postgres mysql mariadb; do
-        for name in $(ask "$server" "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'site\_notices\_%'" 2>/dev/null) \
-            $(ask postgres "SELECT datname FROM pg_database WHERE datname LIKE 'site\_notices\_%'" 2>/dev/null); do
-            ask "$server" "DROP DATABASE IF EXISTS $name" >/dev/null 2>&1 || true
+        case "$server" in
+            postgres) databases='SELECT datname FROM pg_database' ;;
+            *) databases='SHOW DATABASES' ;;
+        esac
+        for name in $(ask "$server" "$databases" 2>/dev/null); do
+            case "$name" in
+                site_notices_*) ask "$server" "DROP DATABASE IF EXISTS $name" >/dev/null 2>&1 || true ;;
+            esac
         done
     done
 }

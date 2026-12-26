@@ -1,5 +1,6 @@
 //! A form on the site's own pages: a visitor wishes for a book. Anybody may send it, and programs do.
 
+use laravel::console::command;
 use laravel::container::Registrar;
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::mail::Message;
@@ -13,6 +14,8 @@ use laravel::{cache, db, mail};
 const ROOM: u64 = 500;
 
 pub(crate) fn register(app: &mut Registrar) {
+    // Three o'clock UTC. Nobody minds which hour of the night it is here.
+    app.schedule().command("wishes:forget").daily_at("03:00");
     app.routing().web(|route| {
         route.get("/wishes", form);
         route
@@ -78,10 +81,12 @@ async fn thank(address: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Takes away what nobody answered in thirty days. A schedule runs it.
-pub async fn forget_old_wishes() -> laravel::Result<u64> {
+/// Take away what nobody answered in thirty days.
+#[command("wishes:forget")]
+async fn forget_old_wishes() -> laravel::Result<()> {
     db::table("wishes")
         .filter(db::col("sent_at").lt(laravel::now() - (24 * 30).hours()))
         .delete()
         .await
+        .map(drop)
 }

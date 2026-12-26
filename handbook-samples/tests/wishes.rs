@@ -3,7 +3,6 @@
 mod common;
 
 use common::*;
-use handbook_samples::wishes::forget_old_wishes;
 use laravel::mail::Message;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
@@ -59,7 +58,8 @@ async fn the_table_has_an_end(app: Application) -> laravel::Result<()> {
         .await
         .assert_redirect();
     assert_eq!(waiting().await?, 500);
-    assert_eq!(forget_old_wishes().await?, 500);
+    app.command("wishes:forget").await.assert_successful();
+    assert_eq!(waiting().await?, 0);
 
     Ok(())
 }

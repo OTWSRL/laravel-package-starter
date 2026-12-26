@@ -10,7 +10,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use otwdesign_admin::{
     Access, Action, AdminUser, BulkAction, Column, Field, Invalid, ListQuery, Listing, Notice, Resource, Row, Values,
-    View, fingerprint, seen, shown,
+    View, change_within, fingerprint, seen, shown,
 };
 
 use crate::capability::{EDIT, PUBLISH};
@@ -289,7 +289,10 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
         }
         let access = access_of(request)?;
 
-        change::make(&access, || add::<U>(access.clone(), typed.clone())).await
+        change::make(&access, |seconds| {
+            change_within(seconds, add::<U>(access.clone(), typed.clone()))
+        })
+        .await
     }
 
     async fn update(
@@ -308,7 +311,10 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
         let access = access_of(request)?;
         let form = seen(request).map(str::to_owned);
 
-        change::make(&access, || save::<U>(access.clone(), id, typed.clone(), form.clone())).await
+        change::make(&access, |seconds| {
+            change_within(seconds, save::<U>(access.clone(), id, typed.clone(), form.clone()))
+        })
+        .await
     }
 
     async fn bulk(&self, request: &Request, action: &str, ids: &[String]) -> laravel::Result<Notice> {
@@ -318,7 +324,10 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
         let ids: BTreeSet<i64> = ids.iter().filter_map(|id| number(id)).collect();
         let access = access_of(request)?;
 
-        change::make(&access, || several::<U>(access.clone(), asked, ids.clone())).await
+        change::make(&access, |seconds| {
+            change_within(seconds, several::<U>(access.clone(), asked, ids.clone()))
+        })
+        .await
     }
 }
 

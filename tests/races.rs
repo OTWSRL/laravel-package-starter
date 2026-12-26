@@ -89,31 +89,45 @@ async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
     own.drop().await
 }
 
-/// Somebody becomes a contributor meanwhile. They still write records, and no longer say what the site shows.
+/// Somebody becomes a contributor meanwhile. They still write records, and no longer say what the site shows: neither with
+/// a tick in the list, nor with a form that a program sends.
 #[laravel::test]
 async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()> {
     let own = own("site_notices_lower").await?;
     let app = &own.app;
     app.scope(async || {
-        let eve = account("Eve", EDITOR).await?;
-        let id = record(&eve, "First", false).await?;
-        let mut browser = Browser::of(app, &eve).await;
+        for name in ["Ticks", "Saves"] {
+            let editor = account(name, EDITOR).await?;
+            let id = record(&editor, name, false).await?;
+            let mut browser = Browser::of(app, &editor).await;
+            let form = browser.form(&form_of(id)).await.by_hand();
 
-        while_it_waits(
-            "site_notices",
-            id,
-            async || {
-                eve.remove_role(EDITOR).await?;
-                eve.assign_role(CONTRIBUTOR).await?;
+            while_it_waits(
+                "site_notices",
+                id,
+                async || {
+                    editor.remove_role(EDITOR).await?;
+                    editor.assign_role(CONTRIBUTOR).await?;
 
-                Ok(())
-            },
-            async {
-                browser.bulk(LIST, "show", &[id]).await.assert_forbidden();
-            },
-        )
-        .await?;
-        assert!(!stored().await?[0].showing);
+                    Ok(())
+                },
+                async {
+                    if name == "Ticks" {
+                        browser.bulk(LIST, "show", &[id]).await.assert_forbidden();
+                    } else {
+                        let changes = [("title", "Changed"), ("showing", "1")];
+                        browser.sends(&form_of(id), &form, &changes).await.assert_redirect();
+                    }
+                },
+            )
+            .await?;
+        }
+        let kept: Vec<(String, bool)> = stored()
+            .await?
+            .into_iter()
+            .map(|one| (one.title, one.showing))
+            .collect();
+        assert_eq!(kept, [("Ticks".to_owned(), false), ("Changed".to_owned(), false)]);
 
         Ok::<_, laravel::Error>(())
     })

@@ -22,7 +22,7 @@ CRATE = "laravel-site-notices"
 ONE, SEVERAL = "site notice", "site notices"
 # What a renamed copy has no use for. `handbook-samples` belongs to the handbook's own pages.
 STARTERS = ["STARTER.md", "handbook-samples", "tools/rename", "tools/test-rename.sh"]
-NOT_OURS = {".git", ".cargo", ".run", "target", "node_modules", "test-results", "playwright-report", "LICENSE", "package-lock.json"}
+NOT_OURS = {".git", ".cargo", ".run", "target", "node_modules", "test-results", "playwright-report", "LICENSE"}
 MIGRATION = "2026_12_27_000000"
 # The site, PostgreSQL, MySQL and MariaDB. Each copy gets its own, so that the tests of two can run side by side.
 PORTS = ["8931", "54931", "33931", "33932"]
@@ -133,7 +133,7 @@ def main() -> None:
         text = re.sub(rf"\b([Aa])n? (?={ONE}\b)", lambda a: sentence(article(asked.one)) + " " if a[1] == "A" else article(asked.one) + " ", text)
         for old, new in names:
             text = text.replace(old, new)
-        if path.name != "Cargo.lock":
+        if path.name not in ("Cargo.lock", "package-lock.json"):
             text = re.sub(rf"\b({'|'.join(PORTS)})\b", lambda port: numbers[port[1]], text)
         if path.name == "NOTICE":
             text = re.sub(r"^Copyright (.*)$", rf"Copyright {today.year} {by}\nMade from a starter package, copyright \1", text, flags=re.MULTILINE)
@@ -146,7 +146,7 @@ def main() -> None:
 
     left = [f"{path.relative_to(ROOT)}:{number}: {line.strip()}" for path in files()
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-            if re.search(r"site.?notice", line, re.IGNORECASE)]
+            if re.search(r"site.{0,2}notice", line, re.IGNORECASE)]
     if left:
         sys.exit("These still have the old name:\n" + "\n".join(left))
     # The lock file lists the packages by their names, so cargo puts this one in its new place; and names of another

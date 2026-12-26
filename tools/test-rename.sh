@@ -39,6 +39,11 @@ grep -q 'an opening hour' README.md
 if grep -rn 'a opening hour' --include='*.rs' --include='*.md' src tests README.md AGENTS.md; then
     exit 1
 fi
+# In any spelling, a backslash in it too: a script that drops databases by the old name would drop somebody else's.
+if git grep -niE 'site.{0,2}notice'; then
+    echo "tools/rename left the starter's name in the copy." >&2
+    exit 1
+fi
 # What is built already is used again, unless a cargo setting names a place of its own.
 [ -n "${CARGO_TARGET_DIR:-}" ] || [ -d .cargo ] || export CARGO_TARGET_DIR="$root/target"
 ./test-all.sh --quick

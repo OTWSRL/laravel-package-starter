@@ -6,7 +6,7 @@ use common::*;
 use handbook_samples::lending::{Letter, address_in_the_admin, lend, send_code, take_back, tell_managers};
 use laravel::mail::Message;
 use laravel::testing::prelude::*;
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
 use laravel::{db, mail, queue};
 use otwdesign_admin::capability::{ADMINISTRATOR, EDITOR};
 
@@ -75,6 +75,31 @@ async fn late_readers_are_written_to(app: Application) -> laravel::Result<()> {
     lend(other, "eve@example.test".to_owned()).await?;
     app.command("lending:remind").await.assert_exit_code(0);
     letters.assert_sent_times::<Message>(3);
+
+    Ok(())
+}
+
+/// Seven in the morning is five o'clock UTC there in summer, and six in winter.
+#[laravel::test(app = create)]
+async fn late_readers_are_written_to_in_their_morning(app: Application) -> laravel::Result<()> {
+    let moment = |text: &str| text.parse::<Timestamp>().expect("a moment");
+    let letters = mail::fake();
+    let emma = book("Emma").await?;
+    app.travel_to(moment("2030-06-01T12:00:00Z"));
+    lend(emma, "ben@example.test".to_owned()).await?;
+
+    let mut sent = Vec::new();
+    for hour in [
+        "2030-07-15T04:00:00Z",
+        "2030-07-15T05:00:00Z",
+        "2030-12-15T05:00:00Z",
+        "2030-12-15T06:00:00Z",
+    ] {
+        app.travel_to(moment(hour));
+        app.command("schedule:run").await.assert_successful();
+        sent.push(letters.sent::<Message>().len());
+    }
+    assert_eq!(sent, [1, 2, 2, 3], "one letter was sent when the book was lent");
 
     Ok(())
 }
