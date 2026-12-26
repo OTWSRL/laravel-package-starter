@@ -151,6 +151,10 @@ async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
             "site_notices",
             ids[1],
             async || {
+                // MySQL and MariaDB end the change that has written less. These make sure that it isn't this one.
+                for _ in 0..10 {
+                    record(&eve, "Three", false).await?;
+                }
                 db::table("site_notices")
                     .filter(db::col("id").eq(ids[0]))
                     .update(db::values! { updated_at: laravel::now().timestamp() })
