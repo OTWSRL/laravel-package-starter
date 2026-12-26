@@ -28,3 +28,10 @@ pub fn builder() -> ApplicationBuilder {
         })
         .refresh_database()
 }
+
+/// The admin with every sample.
+pub fn with_samples() -> ApplicationBuilder {
+    builder().with_providers(|providers| {
+        providers.add(handbook_samples::service_provider::<Account>());
+    })
+}

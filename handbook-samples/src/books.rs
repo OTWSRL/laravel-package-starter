@@ -1,0 +1,380 @@
+//! A list with all its controls, and a form with most kinds of field.
+
+use std::marker::PhantomData;
+
+use laravel::container::Registrar;
+use laravel::db;
+use laravel::model::{create, model, update};
+use laravel::prelude::*;
+use otwdesign_admin::capability::EDITOR;
+use otwdesign_admin::{
+    Action, AdminUser, Column, Field, Filter, IntegerKey, Invalid, ListQuery, Listing, RegistersAdmin, Resource, Row,
+    Values, View, When, authorize, look_in_turn, searched,
+};
+
+use crate::shelves::Shelf;
+
+const EDIT: &str = "edit_books";
+
+pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
+    let admin = app.admin();
+    admin.capability(EDIT, "Edit books").roles([EDITOR]);
+    admin.resource(Books::<U>(PhantomData)).icon("book").order(40);
+    admin.routes(|route| {
+        route.get("/book-tags", tags);
+    });
+}
+
+#[model(table = "books")]
+pub struct Book {
+    pub id: i64,
+    pub title: String,
+    pub author: String,
+    pub year: i32,
+    pub format: String,
+    pub address: Option<String>,
+    pub tags: String,
+    pub owner_id: Option<i64>,
+}
+
+pub struct Books<U>(PhantomData<fn() -> U>);
+
+impl<U: AdminUser> Resource for Books<U> {
+    fn slug(&self) -> &str {
+        "books"
+    }
+
+    fn label(&self) -> &str {
+        "Books"
+    }
+
+    fn noun(&self) -> (&str, &str) {
+        ("book", "books")
+    }
+
+    fn capability(&self, _: Action<'_>) -> &str {
+        EDIT
+    }
+
+    fn columns(&self) -> Vec<Column> {
+        vec![
+            Column::new("title", "Title").sortable(),
+            Column::new("author", "Author").sortable(),
+            Column::new("year", "Year").sortable().numeric(),
+        ]
+    }
+
+    fn searchable(&self) -> bool {
+        true
+    }
+
+    fn per_page(&self) -> u64 {
+        50
+    }
+
+    async fn views(&self, _: &Request) -> laravel::Result<Vec<View>> {
+        let files = Book::query().filter(Book::format.eq("file")).count().await?;
+
+        Ok(vec![
+            View::new("paper", "On paper"),
+            View::new("file", "Files").count(files),
+        ])
+    }
+
+    async fn filters(&self, _: &Request) -> laravel::Result<Vec<Filter>> {
+        let shelves = Shelf::query().order_by(Shelf::name.asc()).limit(200).get().await?;
+        let shelves = shelves.into_iter().map(|shelf| (shelf.id.to_string(), shelf.name));
+
+        Ok(vec![Filter::new("shelf", "All shelves", shelves)])
+    }
+
+    async fn list(&self, request: &Request, query: &ListQuery) -> laravel::Result<Listing> {
+        look_in_turn(request, listed(query.clone())).await
+    }
+
+    fn creatable(&self) -> bool {
+        true
+    }
+
+    fn editable(&self) -> bool {
+        true
+    }
+
+    async fn fields(&self, request: &Request, id: Option<&str>) -> laravel::Result<Vec<Field>> {
+        let book = match id.and_then(i64::spelled) {
+            Some(id) => Book::find(id).await?,
+            None => None,
+        };
+        let owners = owners::<U>(book.and_then(|book| book.owner_id), searched(request, "owner")).await?;
+
+        Ok(vec![
+            Field::text("title", "Title").required().max(120),
+            Field::text("author", "Author").required().max(120),
+            Field::text("year", "Year")
+                .max(4)
+                .help("Leave it empty when nobody knows."),
+            Field::select("format", "Format", [("paper", "On paper"), ("file", "A file")])
+                .required()
+                .initial("paper"),
+            Field::text("address", "Address of the file")
+                .required()
+                .max(200)
+                .when(When::is("format", "file")),
+            Field::checklist("shelves", "Shelves", tree().await?).adds("shelves", "name", Some("parent")),
+            Field::tags("tags", "Tags", "book-tags", 10).max(40),
+            Field::lookup("owner", "Belongs to", owners),
+        ])
+    }
+
+    async fn allows_choice(&self, _: &Request, _: Option<&str>, key: &str, value: &str) -> laravel::Result<bool> {
+        let Some(owner) = <U::Key as IntegerKey>::spelled(value) else {
+            return Ok(false);
+        };
+
+        Ok(key == "owner" && U::admin_users().filter(U::META.key.eq(owner)).exists().await?)
+    }
+
+    async fn find(&self, _: &Request, id: &str) -> laravel::Result<Option<Values>> {
+        let Some(id) = i64::spelled(id) else {
+            return Ok(None);
+        };
+        let Some(book) = Book::find(id).await? else {
+            return Ok(None);
+        };
+        let shelves = shelves_of(id).await?;
+
+        Ok(Some(Values::from([
+            ("title".to_owned(), book.title),
+            ("author".to_owned(), book.author),
+            (
+                "year".to_owned(),
+                if book.year == 0 {
+                    String::new()
+                } else {
+                    book.year.to_string()
+                },
+            ),
+            ("format".to_owned(), book.format),
+            ("address".to_owned(), book.address.unwrap_or_default()),
+            ("shelves".to_owned(), shelves),
+            ("tags".to_owned(), book.tags),
+            (
+                "owner".to_owned(),
+                book.owner_id.map(|id| id.to_string()).unwrap_or_default(),
+            ),
+        ])))
+    }
+
+    async fn create(&self, _: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
+        let typed = match Typed::read(values) {
+            Ok(typed) => typed,
+            Err(invalid) => return Ok(Err(invalid)),
+        };
+        let shelves = numbers(&values["shelves"]);
+        let book = db::transaction(async |_| {
+            let book = create!(Book {
+                title: values["title"].clone(),
+                author: values["author"].clone(),
+                year: typed.year,
+                format: values["format"].clone(),
+                address: typed.address,
+                tags: values["tags"].clone(),
+                owner_id: i64::spelled(&values["owner"])
+            })
+            .await?;
+            put_on(book.id, shelves).await?;
+
+            Ok::<_, laravel::Error>(book)
+        })
+        .await?;
+
+        Ok(Ok(book.id.to_string()))
+    }
+
+    async fn update(&self, _: &Request, id: &str, values: &Values) -> laravel::Result<Option<Result<(), Invalid>>> {
+        let Some(id) = i64::spelled(id) else {
+            return Ok(None);
+        };
+        let typed = match Typed::read(values) {
+            Ok(typed) => typed,
+            Err(invalid) => return Ok(Some(Err(invalid))),
+        };
+        let shelves = numbers(&values["shelves"]);
+        db::transaction(async |_| {
+            let held = Book::query().filter(Book::id.eq(id)).lock_for_update();
+            let Some(mut book) = held.first().await? else {
+                return Ok(None);
+            };
+            update!(book {
+                title: values["title"].clone(),
+                author: values["author"].clone(),
+                year: typed.year,
+                format: values["format"].clone(),
+                // A field that didn't show has no entry in `values`, and typing "file" again finds the address.
+                address: typed.address.or(book.address.clone()),
+                tags: values["tags"].clone(),
+                owner_id: i64::spelled(&values["owner"])
+            })
+            .await?;
+            put_on(id, shelves).await?;
+
+            Ok(Some(Ok(())))
+        })
+        .await
+    }
+}
+
+/// What the form's own rules can't judge.
+struct Typed {
+    year: i32,
+    address: Option<String>,
+}
+
+impl Typed {
+    fn read(values: &Values) -> Result<Self, Invalid> {
+        let year = match values["year"].as_str() {
+            "" => 0,
+            year => year
+                .parse()
+                .ok()
+                .filter(|year| (1..=9999).contains(year))
+                .ok_or_else(|| Invalid::field("year", "A year is a number, such as 1984."))?,
+        };
+
+        Ok(Self {
+            year,
+            address: values.get("address").cloned(),
+        })
+    }
+}
+
+/// One page of the books. It takes the question with it, because it may go on after its request has ended.
+async fn listed(query: ListQuery) -> laravel::Result<Listing> {
+    let mut books = Book::query();
+    if let Some(format) = &query.view {
+        books = books.filter(Book::format.eq(format));
+    }
+    if let Some(shelf) = query.filters.get("shelf").and_then(|id| i64::spelled(id)) {
+        let on_it = db::table("book_shelf")
+            .filter(db::col("shelf_id").eq(shelf))
+            .select(["book_id"]);
+        books = books.filter(Book::id.is_in(on_it));
+    }
+    if let Some(search) = &query.search {
+        books = books.filter(Book::title.contains(search) | Book::author.contains(search));
+    }
+    books = match query.sort.as_ref().map(|sort| (sort.column.as_str(), sort.descending)) {
+        Some(("title", false)) => books.order_by(Book::title.asc()),
+        Some(("title", true)) => books.order_by(Book::title.desc()),
+        Some(("author", false)) => books.order_by(Book::author.asc()),
+        Some(("author", true)) => books.order_by(Book::author.desc()),
+        Some(("year", false)) => books.order_by(Book::year.asc()),
+        Some(("year", true)) => books.order_by(Book::year.desc()),
+        _ => books,
+    };
+    // Last by the key: two books of one year would else change places from page to page.
+    let page = books
+        .order_by(Book::id.desc())
+        .paginate(query.per_page)
+        .page(query.page)
+        .await?;
+    let total = page.total();
+    let rows = page.into_items().into_iter().map(|book| {
+        Row::new(book.id)
+            .cell("title", book.title)
+            .cell("author", book.author)
+            .cell(
+                "year",
+                if book.year == 0 {
+                    String::new()
+                } else {
+                    book.year.to_string()
+                },
+            )
+    });
+
+    Ok(Listing {
+        rows: rows.collect(),
+        total,
+    })
+}
+
+/// Up to a hundred people, the book's own first: what the lookup offers.
+async fn owners<U: AdminUser>(own: Option<i64>, typed: Option<String>) -> laravel::Result<Vec<(String, String)>> {
+    let own = own.and_then(|id| <U::Key as IntegerKey>::spelled(&id.to_string()));
+    let mut people: Vec<U> = match own.clone() {
+        Some(own) => U::admin_users().filter(U::META.key.eq(own)).get().await?,
+        None => Vec::new(),
+    };
+    let mut others = U::admin_users();
+    if let Some(own) = own {
+        others = others.filter(U::META.key.ne(own));
+    }
+    if let Some(matches) = typed.and_then(|typed| U::admin_search(&typed)) {
+        others = others.filter(matches);
+    }
+    people.extend(others.limit(99).get().await?);
+
+    Ok(people
+        .into_iter()
+        .map(|user| (user.auth_id().to_string(), user.admin_name()))
+        .collect())
+}
+
+/// The shelves as a tree of tick boxes: each with how deep it stands.
+async fn tree() -> laravel::Result<Vec<(String, String, usize)>> {
+    let shelves = Shelf::query().order_by(Shelf::name.asc()).limit(200).get().await?;
+    let mut tree = Vec::new();
+    for top in shelves.iter().filter(|shelf| shelf.parent_id.is_none()) {
+        tree.push((top.id.to_string(), top.name.clone(), 0));
+        let inside = shelves.iter().filter(|shelf| shelf.parent_id == Some(top.id));
+        tree.extend(inside.map(|shelf| (shelf.id.to_string(), shelf.name.clone(), 1)));
+    }
+
+    Ok(tree)
+}
+
+/// The ids in the value of a checklist: `3,7`.
+fn numbers(value: &str) -> Vec<i64> {
+    value.split(',').filter_map(i64::spelled).collect()
+}
+
+async fn shelves_of(book: i64) -> laravel::Result<String> {
+    let ids: Vec<i64> = db::table("book_shelf")
+        .filter(db::col("book_id").eq(book))
+        .order_by("shelf_id")
+        .pluck("shelf_id")
+        .await?;
+
+    Ok(ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
+}
+
+/// Puts the book on these shelves and on no other.
+async fn put_on(book: i64, shelves: Vec<i64>) -> laravel::Result<()> {
+    db::table("book_shelf")
+        .filter(db::col("book_id").eq(book))
+        .delete()
+        .await?;
+    for shelf in shelves {
+        db::table("book_shelf")
+            .insert(db::values! { book_id: book, shelf_id: shelf })
+            .await?;
+    }
+
+    Ok(())
+}
+
+/// The names the box of tags suggests: `[["novel", 12], ["rust", 3]]`, each with how many books have it.
+async fn tags(request: Request) -> laravel::Result<Json<Vec<(String, u64)>>> {
+    // This address lets in whoever may enter the admin. Who may be told the names is asked here.
+    authorize(&request, EDIT).await?;
+    let typed = searched(&request, "tags").unwrap_or_default();
+    let mut counts = std::collections::BTreeMap::new();
+    for line in Book::query().filter(Book::tags.ne("")).limit(500).get().await? {
+        for tag in line.tags.split(", ").filter(|tag| tag.starts_with(&typed)) {
+            *counts.entry(tag.to_owned()).or_insert(0) += 1;
+        }
+    }
+
+    Ok(Json(counts.into_iter().take(20).collect()))
+}

@@ -1,0 +1,178 @@
+//! A list whose form stands beside it, for records of one or two short fields.
+
+use laravel::container::Registrar;
+use laravel::db;
+use laravel::model::{create, model, update};
+use laravel::prelude::*;
+use otwdesign_admin::capability::EDITOR;
+use otwdesign_admin::{
+    Action, BulkAction, Column, Field, IntegerKey, Invalid, ListQuery, Listing, Notice, RegistersAdmin, Resource, Row,
+    Values,
+};
+
+pub(crate) const MANAGE: &str = "manage_shelves";
+
+pub(crate) fn register(app: &mut Registrar) {
+    let admin = app.admin();
+    admin.capability(MANAGE, "Manage shelves").roles([EDITOR]);
+    admin.resource(Shelves).under("books").order(2);
+}
+
+#[model(table = "shelves")]
+pub(crate) struct Shelf {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) parent_id: Option<i64>,
+}
+
+struct Shelves;
+
+impl Resource for Shelves {
+    fn slug(&self) -> &str {
+        "shelves"
+    }
+
+    fn label(&self) -> &str {
+        "Shelves"
+    }
+
+    fn noun(&self) -> (&str, &str) {
+        ("shelf", "shelves")
+    }
+
+    fn capability(&self, _: Action<'_>) -> &str {
+        MANAGE
+    }
+
+    fn columns(&self) -> Vec<Column> {
+        vec![Column::new("name", "Name")]
+    }
+
+    async fn list(&self, _: &Request, query: &ListQuery) -> laravel::Result<Listing> {
+        let page = Shelf::query()
+            .order_by(Shelf::name.asc())
+            .paginate(query.per_page)
+            .page(query.page)
+            .await?;
+        let total = page.total();
+        let rows = page
+            .into_items()
+            .into_iter()
+            .map(|shelf| Row::new(shelf.id).cell("name", shelf.name));
+
+        Ok(Listing {
+            rows: rows.collect(),
+            total,
+        })
+    }
+
+    fn creatable(&self) -> bool {
+        true
+    }
+
+    fn editable(&self) -> bool {
+        true
+    }
+
+    fn adds_beside_list(&self) -> bool {
+        true
+    }
+
+    async fn fields(&self, _: &Request, _: Option<&str>) -> laravel::Result<Vec<Field>> {
+        // The first hundred shelves at the top. A list that can grow longer takes a lookup, on a screen of its own.
+        let tops = Shelf::query()
+            .filter(Shelf::parent_id.is_null())
+            .order_by(Shelf::name.asc())
+            .limit(100)
+            .get()
+            .await?;
+        let tops = tops.into_iter().map(|shelf| (shelf.id.to_string(), shelf.name));
+
+        Ok(vec![
+            Field::text("name", "Name").required().max(80),
+            Field::select("parent", "Stands in", tops),
+        ])
+    }
+
+    async fn find(&self, _: &Request, id: &str) -> laravel::Result<Option<Values>> {
+        let Some(id) = i64::spelled(id) else {
+            return Ok(None);
+        };
+
+        Ok(Shelf::find(id).await?.map(|shelf| {
+            Values::from([
+                ("name".to_owned(), shelf.name),
+                (
+                    "parent".to_owned(),
+                    shelf.parent_id.map(|id| id.to_string()).unwrap_or_default(),
+                ),
+            ])
+        }))
+    }
+
+    async fn create(&self, _: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
+        if taken(&values["name"], None).await? {
+            return Ok(Err(Invalid::field("name", "There is a shelf with this name already.")));
+        }
+        let shelf = create!(Shelf {
+            name: values["name"].clone(),
+            parent_id: i64::spelled(&values["parent"])
+        })
+        .await?;
+
+        Ok(Ok(shelf.id.to_string()))
+    }
+
+    async fn update(&self, _: &Request, id: &str, values: &Values) -> laravel::Result<Option<Result<(), Invalid>>> {
+        let Some(id) = i64::spelled(id) else {
+            return Ok(None);
+        };
+        let Some(mut shelf) = Shelf::find(id).await? else {
+            return Ok(None);
+        };
+        if taken(&values["name"], Some(id)).await? {
+            return Ok(Some(Err(Invalid::field(
+                "name",
+                "There is a shelf with this name already.",
+            ))));
+        }
+        update!(shelf {
+            name: values["name"].clone(),
+            parent_id: i64::spelled(&values["parent"])
+        })
+        .await?;
+
+        Ok(Some(Ok(())))
+    }
+
+    fn bulk_actions(&self) -> Vec<BulkAction> {
+        vec![
+            BulkAction::new("delete", "Delete")
+                .on_row()
+                .confirm("Delete these shelves?"),
+        ]
+    }
+
+    async fn bulk(&self, _: &Request, _: &str, ids: &[String]) -> laravel::Result<Notice> {
+        let ids: Vec<i64> = ids.iter().filter_map(|id| i64::spelled(id)).collect();
+        db::transaction(async |_| {
+            db::table("book_shelf")
+                .filter(db::col("shelf_id").is_in(ids.clone()))
+                .delete()
+                .await?;
+            Shelf::query().filter(Shelf::id.is_in(ids)).delete().await
+        })
+        .await
+        .map(|deleted| Notice::success(format!("Shelves deleted: {deleted}.")))
+    }
+}
+
+/// Whether another shelf than `own` has this name.
+async fn taken(name: &str, own: Option<i64>) -> laravel::Result<bool> {
+    let mut same = Shelf::query().filter(Shelf::name.eq(name));
+    if let Some(own) = own {
+        same = same.filter(Shelf::id.ne(own));
+    }
+
+    same.exists().await
+}
