@@ -1,0 +1,59 @@
+# Begin a package of your own
+
+This repository is a whole, small package. It has a list with a form, roles, a settings screen, a job that sends mail, a
+migration, an example site and tests. Copy it, give it your name, and change it piece by piece. The tests stay green all
+the way, so you always know which change broke something.
+
+You need Rust 1.99 or newer, Python 3, git, and Node 22 for the browser tests. Docker is needed for the tests on
+PostgreSQL, MySQL and MariaDB, and for nothing else.
+
+1. **Copy it** into a folder named after your crate:
+
+   ```sh
+   git clone --depth 1 <the address of this repository> laravel-recipes
+   cd laravel-recipes
+   ```
+
+   Until version 0.2.0 of the admin is on crates.io, put a copy of the admin's repository beside it, in a folder named
+   `laravel-admin-rust`. The last lines of `Cargo.toml` point there.
+
+2. **Give it your name**: the crate's, what one record is called, and what several are.
+
+   ```sh
+   ./tools/rename laravel-recipes recipe recipes
+   ```
+
+   It changes names in the code, the table, the capabilities, the addresses, the settings and the texts, and gives the
+   tests ports of their own. A name of two words goes in quotes: `"opening hour" "opening hours"`.
+
+3. **Begin a history of your own**:
+
+   ```sh
+   rm -rf .git
+   git init -b main
+   git add -A
+   git commit -m "Begin"
+   ```
+
+4. **See that it works**:
+
+   ```sh
+   ./test-all.sh --quick
+   SITE_PASSWORD=<one you choose> ./tools/serve.sh
+   ```
+
+   Open http://127.0.0.1 with the port the script prints, at `/admin`, and sign in as `editor@example.test`.
+
+5. **Make it yours.** Change it in this order, and run `cargo test` after each step:
+
+   | Step | File |
+   | --- | --- |
+   | The columns of the table | `database/migrations/`, then the model in `src/recipe.rs` |
+   | The form, the list and the rules of a save | `src/screen.rs` |
+   | Who may do what | `src/capability.rs`, `src/writer.rs` |
+   | The settings, or take the screen out | `src/settings.rs`, `src/lib.rs` |
+   | The mail, or take it out | `src/tell.rs`, `src/lib.rs` |
+   | The texts | `README.md`, the first lines of `Cargo.toml` |
+
+An agent does steps 2 to 5 for you: open the folder with it, say what the package is for, and tell it to read `AGENTS.md`
+first. That file has the rules, the commands that prove the work, and the mistakes made most.

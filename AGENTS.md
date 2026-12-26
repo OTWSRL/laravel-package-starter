@@ -1,0 +1,87 @@
+# For whoever works on this package
+
+It is a crate that adds screens to the admin panel for Laravel Rust. An application adds the crate and registers one
+provider. Read this file whole before you change anything.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `src/lib.rs` | The provider: everything the package adds to the admin is registered here |
+| `src/capability.rs` | The names of the capabilities |
+| `src/writer.rs` | Who is asking, which records they may change, and what follows when an account is deleted |
+| `src/site_notice.rs` | The model, and what the site reads |
+| `src/screen.rs` | The list, the form, and how a record is added, saved and changed with others |
+| `src/change.rs` | One change: its time limit, and what is tried again |
+| `src/settings.rs`, `src/tell.rs` | The settings screen, and the job that sends mail |
+| `src/config.rs`, `src/when.rs` | What comes from the environment, and time zones |
+| `database/migrations/` | The tables. A migration that was released is never edited: add another one |
+| `site/` | An example application, for trying it and for the browser tests. It isn't published |
+| `tests/` | The tests: `roles`, `form`, `list`, `tell`, `queries`, `races`, `start` |
+| `e2e/` | The browser tests |
+
+## The commands that prove the work
+
+```sh
+cargo test                 # SQLite, seconds
+./test-all.sh --quick      # format, lint, tests, and what the crate would publish. Before each push
+./tests/on-servers.sh      # the same tests on PostgreSQL, MySQL and MariaDB. It says how to start them
+npx playwright test        # the browser tests, after `npm ci` and `npx playwright install chromium`
+./test-all.sh              # all of it. Before each release
+```
+
+Work isn't done while one of these fails. Show their output when you say that it is done.
+
+## The rules
+
+What the admin does by itself:
+
+- It checks that somebody is signed in, may enter the admin, and holds the capability that `Resource::capability` names,
+  before it asks this package anything.
+- It checks each value against its field: that it is there, its length, that a choice is one of the choices. It hands on
+  no value for a field that `fields` didn't give this person.
+- It escapes everything it draws, and checks that a form came from its own page.
+
+What is this package's to do:
+
+1. **Which records.** A capability says what somebody may do, not to which records. Ask that in `find`, `update`, `bulk`
+   and every other place that is given an id. A locked row in the list is what people see and protects nothing.
+2. **Ask again inside the change.** A request waits for rows that others hold. Meanwhile a role can be taken away and a
+   record can change. So in this order: hold the rows (`lock_for_update`), read who is asking (`Writer::now`), check that
+   the record is still what the form showed (`seen`), check the rules, write.
+3. **Hold several rows in one read, in the order of their keys.** Two changes that take them in different orders end each
+   other.
+4. **All of what was ticked, or none.** Look at every record before you change the first.
+5. **Nothing slow inside a change.** No mail, no call to a service. Do it before, or queue a job: a job that is dispatched
+   inside a change starts when the change is kept.
+6. **A job reads everything again when it runs.** What was true when it was queued may be over.
+7. **Four databases.** Use the schema and query builders. Raw SQL has to run on SQLite, PostgreSQL, MySQL and MariaDB.
+8. **Queries don't grow with the rows.** `tests/queries.rs` counts them for one record and for many.
+9. **Say what is wrong in a sentence the person can act on**, and put it beside its field with `Invalid::field`.
+10. **No name of a company** in a table, a capability, an address, a setting or a text.
+
+## Mistakes made most
+
+- The capability is checked, and somebody else's record is changed by its id.
+- `Access::can` is asked with what was true when the request arrived, inside a change that waited.
+- A new field is in the form and not in `values()`, so an edit screen shows it empty and the next save empties it.
+- A text column is longer in the form than in the table. MySQL refuses the save, or cuts the text.
+- A test passes with the protection taken out. Take it out once, and see the test fail.
+- A migration that was released is edited. Sites that ran it never run it again.
+- A capability is added, and nobody has it: `admin:install` has to run after the update. Say so in the README.
+- `Cargo.lock` has two versions of `laravel-rust`, and the compiler says that a trait isn't implemented.
+
+## To change it
+
+- **A field:** the migration (a new one, once the package was released), the model, `fields`, `values` and `Typed` in
+  `src/screen.rs`, then a test in `tests/form.rs`.
+- **A bulk action:** `bulk_actions`, `Asked` and `several` in `src/screen.rs`, its capability in `capability`, then a test
+  in `tests/roles.rs` for who may not.
+- **A capability:** `src/capability.rs`, `register` in `src/lib.rs`, the table in `README.md`, a test in `tests/roles.rs`.
+- **A setting in the environment:** `src/config.rs` with a check in `problem`, the table in `README.md`, `tests/start.rs`.
+
+## Where to read more
+
+The handbook for packages explains each of these with samples. All of it is Markdown: its site has a list of every page
+in `/llms.txt` and the whole text in `/llms-full.txt`. The admin's own documentation is in its README and in its public
+types: `cargo doc --open -p otwdesign-laravel-admin`.

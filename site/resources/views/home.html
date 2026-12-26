@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>The site</title>
+    </head>
+    <body>
+        {% for site_notice in site_notices %}
+        <aside class="site-notice">
+            <strong>{{ site_notice.title }}</strong>
+            <p>{{ site_notice.message }}</p>
+        </aside>
+        {% endfor %}
+        <h1>The site</h1>
+        <p>Site notices stand above this line.</p>
+    </body>
+</html>

@@ -1,0 +1,53 @@
+[package]
+name = "laravel-site-notices"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Site notices for the admin panel for Laravel Rust: written by many, shown once somebody who may publish says so"
+readme = "README.md"
+license = "GPL-2.0-or-later"
+keywords = ["laravel", "admin", "cms", "notices"]
+categories = ["web-programming"]
+include = ["/src/", "/database/migrations/", "/build.rs", "/README.md", "/LICENSE", "/NOTICE", "!.DS_Store"]
+
+# The crate asks Laravel for its `database` feature without naming a server, and that builds only once
+# some crate picks one. An application does; a build of the crate alone has to.
+[package.metadata.docs.rs]
+features = ["laravel/database-sqlite"]
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database"] }
+otwdesign-laravel-admin = "0.2"
+# What `#[derive(Queueable)]` writes names these two.
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1.40"
+
+[dev-dependencies]
+# Every database, so that the same tests run on each: `SITE_NOTICES_TEST_DATABASE_URL` picks one.
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = [
+    "inertia",
+    "minijinja",
+    "database-sqlite",
+    "database-postgres",
+    "database-mysql",
+] }
+serde_json = "1"
+spatie-laravel-permission = "0.1.7"
+# Two requests at the same moment.
+tokio = { version = "1", features = ["macros", "sync"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+# `site` is a small application with the admin and this package in it: the one `tools/serve.sh` starts.
+[workspace]
+members = ["site"]
+# starter: the handbook's samples are a workspace of their own
+exclude = ["handbook-samples"]
+# /starter
+
+# Until version 0.2.0 of the admin is on crates.io it is taken from a copy of its repository beside this
+# one. Take these two lines out then, and run `cargo update -p otwdesign-laravel-admin`.
+[patch.crates-io]
+otwdesign-laravel-admin = { path = "../laravel-admin-rust" }

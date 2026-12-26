@@ -1,0 +1,48 @@
+# The database servers that the tests run on beside SQLite. `./test-all.sh` asks for all of them, running and
+# healthy, and never starts, stops or removes one:
+#
+#   docker compose -f tests/databases.yml up -d --wait
+#   docker compose -f tests/databases.yml down --volumes
+#
+# They hold test rows and nothing else, in memory, and take no password. Each port is open on this machine's own
+# address alone. Another container on the same Docker can still reach it, so keep nothing here that it shouldn't read.
+#
+# Each health check asks over the network. While an image sets itself up its server answers on a socket only, and a
+# check through that would say "ready" too early.
+name: site-notices-tests
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ["127.0.0.1:54931:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 1s
+      retries: 60
+
+  mysql:
+    image: mysql:8.4
+    # Without its performance schema the server takes a few hundred megabytes less.
+    command: ["--performance-schema=OFF"]
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    ports: ["127.0.0.1:33931:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysql", "-uroot", "-h127.0.0.1", "--protocol=tcp", "-e", "select 1"]
+      interval: 1s
+      retries: 90
+
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+    ports: ["127.0.0.1:33932:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mariadb", "-uroot", "-h127.0.0.1", "--protocol=tcp", "-e", "select 1"]
+      interval: 1s
+      retries: 90

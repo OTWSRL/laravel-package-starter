@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Gives a copy of this package another name, everywhere and in one step:
+
+    ./tools/rename laravel-recipes recipe recipes
+    ./tools/rename laravel-opening-hours "opening hour" "opening hours" --by "Your Name"
+
+The crate's name comes first, then what one record is called, and what several are. It changes this folder, so run
+it in a copy. It needs Python 3 and cargo, and takes itself and all that is about the starter away when it is done.
+"""
+
+import argparse
+import datetime
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import zlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CRATE = "laravel-site-notices"
+ONE, SEVERAL = "site notice", "site notices"
+# What a renamed copy has no use for. `handbook-samples` belongs to the handbook's own pages.
+STARTERS = ["STARTER.md", "handbook-samples", "tools/rename", "tools/test-rename.sh"]
+NOT_OURS = {".git", ".cargo", ".run", "target", "node_modules", "test-results", "playwright-report", "LICENSE", "package-lock.json"}
+MIGRATION = "2026_12_27_000000"
+# The site, PostgreSQL, MySQL and MariaDB. Each copy gets its own, so that the tests of two can run side by side.
+PORTS = ["8931", "54931", "33931", "33932"]
+KEYWORDS = set(
+    "as async await break const continue crate dyn else enum extern false fn for gen if impl in let loop match mod move "
+    "mut pub ref return self static struct super trait true type unsafe use where while abstract become box do final "
+    "macro override priv try typeof unsized virtual yield".split()
+)
+
+
+def words(text: str) -> list[str]:
+    return re.split(r"[ _-]+", text.strip())
+
+
+def pascal(text: str) -> str:
+    return "".join(word.capitalize() for word in words(text))
+
+
+def sentence(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def article(text: str) -> str:
+    return "an" if text[0] in "aeiou" else "a"
+
+
+def pairs(crate: str, one: str, several: str) -> list[tuple[str, str]]:
+    """What is replaced by what, the longer ones first: `site_notices` before `site_notice`."""
+    said = [(CRATE, crate), (CRATE.replace("-", "_"), crate.replace("-", "_"))]
+    for old, new in [(SEVERAL, several), (ONE, one)]:
+        said += [
+            (pascal(old), pascal(new)),
+            ("_".join(words(old)).upper(), "_".join(words(new)).upper()),
+            ("_".join(words(old)), "_".join(words(new))),
+            ("-".join(words(old)), "-".join(words(new))),
+        ]
+        said += [(sentence(old), sentence(new)), (old, new)]
+
+    return said
+
+
+def refusal(crate: str, one: str, several: str) -> str | None:
+    if not re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", crate):
+        return f"`{crate}` is no name for a crate here: lowercase letters, digits and `-`, such as laravel-recipes"
+    for text in (one, several):
+        if not re.fullmatch(r"[a-z][a-z0-9]*([ -][a-z0-9]+)*", text):
+            return f"`{text}` has to be words of lowercase letters and digits, such as \"opening hour\""
+    if one == several:
+        return "one record and several need two names: a type is named after each"
+    if one in KEYWORDS:
+        return f"`{one}` is a word of Rust's own, and a file is named after it"
+    named = set()
+    for file in (ROOT / "src").glob("*.rs"):
+        named |= set(re.findall(r"\b[A-Z][A-Za-z]+\b", file.read_text(encoding="utf-8")))
+    for text in (one, several):
+        if pascal(text) in named and pascal(text) not in (pascal(ONE), pascal(SEVERAL)):
+            return f"`{pascal(text)}` is a type that this package uses already: take a longer name, such as \"shop {text}\""
+
+    return None
+
+
+def files() -> list[pathlib.Path]:
+    found = []
+    for path in sorted(ROOT.rglob("*")):
+        inside = path.relative_to(ROOT)
+        if NOT_OURS.isdisjoint(inside.parts) and path.is_file() and not path.is_symlink():
+            found.append(path)
+
+    return found
+
+
+def ports(crate: str) -> dict[str, str]:
+    of_its_own = zlib.crc32(crate.encode()) % 1000
+
+    return {
+        PORTS[0]: str(21000 + of_its_own),
+        PORTS[1]: str(22000 + of_its_own),
+        PORTS[2]: str(23000 + of_its_own),
+        PORTS[3]: str(24000 + of_its_own),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("crate", help="the crate's name, such as laravel-recipes")
+    parser.add_argument("one", help="what one record is called, such as recipe")
+    parser.add_argument("several", help="what several are called, such as recipes")
+    parser.add_argument("--by", help="who has the copyright; git's user.name when it is left out")
+    asked = parser.parse_args()
+    if why := refusal(asked.crate, asked.one, asked.several):
+        sys.exit(why)
+    by = asked.by or subprocess.run(["git", "config", "user.name"], capture_output=True, text=True).stdout.strip()
+    if not by:
+        sys.exit('Say who has the copyright: --by "Your Name"')
+
+    for name in STARTERS:
+        path = ROOT / name
+        shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+
+    today = datetime.date.today()
+    replaced = pairs(asked.crate, asked.one, asked.several)
+    names = [*replaced, (MIGRATION, f"{today:%Y_%m_%d}_000000")]
+    numbers = ports(asked.crate)
+    for path in files():
+        text = path.read_text(encoding="utf-8")
+        # What only the starter's own pages say.
+        text = re.sub(r"[ \t]*(<!--|#) starter\b.*?(<!--|#) /starter[^\n]*\n\n?", "", text, flags=re.DOTALL)
+        text = re.sub(rf"\b([Aa])n? (?={ONE}\b)", lambda a: sentence(article(asked.one)) + " " if a[1] == "A" else article(asked.one) + " ", text)
+        for old, new in names:
+            text = text.replace(old, new)
+        if path.name != "Cargo.lock":
+            text = re.sub(rf"\b({'|'.join(PORTS)})\b", lambda port: numbers[port[1]], text)
+        if path.name == "NOTICE":
+            text = re.sub(r"^Copyright (.*)$", rf"Copyright {today.year} {by}\nMade from a starter package, copyright \1", text, flags=re.MULTILINE)
+        new_name = path.name
+        for old, new in names:
+            new_name = new_name.replace(old, new)
+        path.write_text(text, encoding="utf-8")
+        if new_name != path.name:
+            path.rename(path.with_name(new_name))
+
+    left = [f"{path.relative_to(ROOT)}:{number}: {line.strip()}" for path in files()
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"site.?notice", line, re.IGNORECASE)]
+    if left:
+        sys.exit("These still have the old name:\n" + "\n".join(left))
+    # The lock file lists the packages by their names, so cargo puts this one in its new place; and names of another
+    # length break lines elsewhere.
+    for command in (["cargo", "metadata", "--format-version", "1", "--offline"], ["cargo", "fmt", "--all"]):
+        done = subprocess.run(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if done.returncode != 0:
+            print(f"`{' '.join(command)}` failed: run it once you are online.\n{done.stderr}", file=sys.stderr)
+    print(f"This is {asked.crate} now. Next: ./test-all.sh --quick, and the first lines of Cargo.toml and README.md.")
+
+
+if __name__ == "__main__":
+    main()
