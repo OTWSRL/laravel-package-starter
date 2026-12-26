@@ -55,16 +55,16 @@ impl SettingsScreen for Weather {
     async fn load(&self) -> laravel::Result<Values> {
         let kept: Vec<Kept> = db::table("weather_settings").select(("name", "value")).get().await?;
 
-        kept.into_iter()
+        Ok(kept
+            .into_iter()
             .map(|Kept { name, value }| {
-                let value = if name == "key" && !value.is_empty() {
-                    crypt::decrypt_string(&value)?
+                if name == "key" {
+                    (name, readable(&value))
                 } else {
-                    value
-                };
-                Ok((name, value))
+                    (name, value)
+                }
             })
-            .collect()
+            .collect())
     }
 
     /// It has twenty seconds, and nobody waits for it: nothing is held yet.
@@ -96,6 +96,19 @@ impl SettingsScreen for Weather {
 struct Kept {
     name: String,
     value: String,
+}
+
+/// The key, or nothing where it can't be read: `APP_KEY` was changed, and somebody has to type it again.
+fn readable(stored: &str) -> String {
+    if stored.is_empty() {
+        return String::new();
+    }
+
+    crypt::decrypt_string(stored).unwrap_or_else(|_| {
+        tracing::warn!("Weather: the stored key can't be read any more. Type it again in the settings.");
+
+        String::new()
+    })
 }
 
 /// Asks the service whether it takes the key.

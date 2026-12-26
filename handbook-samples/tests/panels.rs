@@ -117,14 +117,13 @@ async fn a_key_is_checked_stored_as_a_secret_and_never_shown(app: Application) -
     assert!(!browser.page(screen).await.to_string().contains("sky-7f3"));
 
     // Left empty, it stays.
+    let key = || db::table("weather_settings").filter(db::col("name").eq("key"));
     browser.saves(screen, &[("roles", "")]).await.assert_redirect();
-    assert_eq!(
-        db::table("weather_settings")
-            .filter(db::col("name").eq("key"))
-            .count()
-            .await?,
-        1
-    );
+    assert_eq!(key().count().await?, 1);
+
+    // Stored under another `APP_KEY`, it can't be read. The screen still opens, to have it typed again.
+    key().update(db::values! { value: "nothing that can be read" }).await?;
+    browser.get(screen).await.assert_ok();
 
     Ok(())
 }

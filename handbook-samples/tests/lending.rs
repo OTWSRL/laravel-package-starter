@@ -14,14 +14,24 @@ fn create() -> Application {
     with_samples().create()
 }
 
+async fn book(title: &str) -> laravel::Result<i64> {
+    db::table("books")
+        .insert_get_id(
+            db::values! { title: title, author: "Jane Austen", year: 1815, format: "paper", tags: "" },
+            "id",
+        )
+        .await
+}
+
 #[laravel::test(app = create)]
 async fn a_loan_sends_one_letter_and_a_refused_one_none() -> laravel::Result<()> {
+    let emma = book("Emma").await?;
     let letters = mail::fake();
-    assert!(lend("Emma".to_owned(), "ben@example.test".to_owned()).await?);
-    assert!(!lend("Emma".to_owned(), "eve@example.test".to_owned()).await?);
+    assert!(lend(emma, "ben@example.test".to_owned()).await?);
+    assert!(!lend(emma, "eve@example.test".to_owned()).await?);
     letters.assert_sent_times::<Message>(1);
-    assert_eq!(take_back("Emma".to_owned(), laravel::now().timestamp()).await?, 1);
-    assert!(lend("Emma".to_owned(), "eve@example.test".to_owned()).await?);
+    assert_eq!(take_back(emma).await?, 1);
+    assert!(lend(emma, "eve@example.test".to_owned()).await?);
 
     Ok(())
 }
@@ -42,7 +52,8 @@ async fn a_change_that_is_undone_sends_nothing() -> laravel::Result<()> {
 
 #[laravel::test(app = create)]
 async fn a_change_with_a_time_of_its_own_is_refused_inside_another() -> laravel::Result<()> {
-    let inside = db::transaction(async |_| lend("Emma".to_owned(), "ben@example.test".to_owned()).await);
+    let emma = book("Emma").await?;
+    let inside = db::transaction(async |_| lend(emma, "ben@example.test".to_owned()).await);
     assert!(inside.await.is_err());
 
     Ok(())
@@ -50,10 +61,11 @@ async fn a_change_with_a_time_of_its_own_is_refused_inside_another() -> laravel:
 
 #[laravel::test(app = create)]
 async fn late_readers_are_written_to(app: Application) -> laravel::Result<()> {
+    let (emma, other) = (book("Emma").await?, book("Persuasion").await?);
     let letters = mail::fake();
-    lend("Emma".to_owned(), "ben@example.test".to_owned()).await?;
+    lend(emma, "ben@example.test".to_owned()).await?;
     app.travel((24 * 30).hours());
-    lend("Persuasion".to_owned(), "eve@example.test".to_owned()).await?;
+    lend(other, "eve@example.test".to_owned()).await?;
     app.command("lending:remind").await.assert_exit_code(0);
     letters.assert_sent_times::<Message>(3);
 

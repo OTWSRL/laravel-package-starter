@@ -7,7 +7,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("loans", |table| {
             table.id();
-            table.string("book").length(120).index();
+            table.big_integer("book_id").index();
             table.string("reader").length(190);
             table.timestamp("lent_at");
             table.timestamp("back_at").nullable();

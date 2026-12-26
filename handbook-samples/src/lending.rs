@@ -2,13 +2,15 @@
 
 use laravel::console::{Console, command};
 use laravel::container::Registrar;
-use laravel::db;
+use laravel::db::{self, Builder};
 use laravel::event::{Event, listener};
 use laravel::mail::{self, Message};
 use laravel::queue::Queueable;
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::ToSpan;
 use otwdesign_admin::mail::{Awaited, Line, Private, Reach, managers, reaches_people};
 use otwdesign_admin::{AdminUser, RegistersAdmin, change_within, made_within, silent_connections};
+
+use crate::books::Book;
 
 /// The line our letters stand in, so that many of them hold up no other mail.
 const LETTERS: &str = "lending.letters";
@@ -26,28 +28,39 @@ pub(crate) fn register(app: &mut Registrar) {
 #[derive(Debug, Event)]
 pub struct BookLent {
     pub loan_id: i64,
-    pub book: String,
+    pub book_id: i64,
 }
 
-/// Lends a book, for as long as nobody else has it.
-pub async fn lend(book: String, reader: String) -> laravel::Result<bool> {
+/// Lends a book, unless somebody has it.
+pub async fn lend(book: i64, reader: String) -> laravel::Result<bool> {
     change_within(5, async move {
-        let loans = db::table("loans").filter(db::col("book").eq(&book) & db::col("back_at").is_null());
-        if loans.exists().await? {
+        // Hold the book first. Somebody else who lends it at this moment waits here, and then finds our loan.
+        let held = Book::query().filter(Book::id.eq(book)).lock_for_update();
+        if held.first().await?.is_none() || out(book).exists().await? {
             return Ok(false);
         }
         let loan = db::table("loans")
             .insert_get_id(
-                db::values! { book: &book, reader: reader, lent_at: laravel::now().timestamp() },
+                db::values! { book_id: book, reader: reader, lent_at: laravel::now().timestamp() },
                 "id",
             )
             .await?;
         // It is heard once the change is kept, and never when it isn't.
-        BookLent { loan_id: loan, book }.dispatch().await?;
+        BookLent {
+            loan_id: loan,
+            book_id: book,
+        }
+        .dispatch()
+        .await?;
 
         Ok(true)
     })
     .await
+}
+
+/// The loan of a book that isn't back.
+fn out(book: i64) -> Builder {
+    db::table("loans").filter(db::col("book_id").eq(book) & db::col("back_at").is_null())
 }
 
 /// Has a letter sent. A job does it: whoever pressed the button doesn't wait for a mail server.
@@ -65,7 +78,7 @@ pub struct Letter {
 
 #[derive(Debug, db::FromRow)]
 struct Loan {
-    book: String,
+    book_id: i64,
     reader: String,
 }
 
@@ -75,17 +88,20 @@ impl Letter {
         // Read now, and not when the job was made: the book may be back.
         let loan: Option<Loan> = db::table("loans")
             .filter(db::col("id").eq(self.loan) & db::col("back_at").is_null())
-            .select(("book", "reader"))
+            .select(("book_id", "reader"))
             .first()
             .await?;
         let Some(loan) = loan else {
+            return Ok(());
+        };
+        let Some(book) = Book::find(loan.book_id).await? else {
             return Ok(());
         };
         mail::to(loan.reader)
             .send(
                 Message::new()
                     .subject("Enjoy your book")
-                    .text(format!("You have borrowed {}.", loan.book))
+                    .text(format!("You have borrowed {}.", book.title))
                     .with(Line::of(LETTERS)),
             )
             .await?;
@@ -123,11 +139,10 @@ async fn remind(console: &mut Console) -> laravel::Result<()> {
 }
 
 /// Takes a book back, and leaves a line in the log that says whether the database kept it.
-pub async fn take_back(book: String, at: Timestamp) -> laravel::Result<u64> {
+pub async fn take_back(book: i64) -> laravel::Result<u64> {
     made_within(5, async |_| {
-        db::table("loans")
-            .filter(db::col("book").eq(&book) & db::col("back_at").is_null())
-            .update(db::values! { back_at: at })
+        out(book)
+            .update(db::values! { back_at: laravel::now().timestamp() })
             .await
     })
     .await?

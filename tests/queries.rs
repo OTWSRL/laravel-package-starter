@@ -13,7 +13,7 @@ async fn cost(browser: &mut Browser<'_>, queries: &Queries, path: &str) -> usize
     browser.page(path).await;
     let asked = queries.take();
     // The sign-in page that `page` asks for the script's version runs none.
-    println!("{path}\\n{asked:#?}");
+    println!("{path}\n{asked:#?}");
 
     asked.len() - 2
 }
