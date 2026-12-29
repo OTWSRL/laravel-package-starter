@@ -16,7 +16,7 @@ include = ["/src/", "/database/migrations/", "/resources/", "/build.rs", "/READM
 features = ["laravel/database-sqlite"]
 
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database"] }
+laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = ["database"] }
 otwdesign-laravel-admin = "0.2"
 # What `#[derive(Queueable)]` writes names these two.
 serde = { version = "1", features = ["derive"] }
@@ -24,7 +24,7 @@ tracing = "0.1.40"
 
 [dev-dependencies]
 # Every database, so that the same tests run on each: `SITE_NOTICES_TEST_DATABASE_URL` picks one.
-laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = [
+laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = [
     "inertia",
     "minijinja",
     "database-sqlite",
@@ -46,8 +46,3 @@ members = ["site"]
 # starter: the handbook's samples are a workspace of their own
 exclude = ["handbook-samples"]
 # /starter
-
-# Until version 0.2.0 of the admin is on crates.io it is taken from a copy of its repository beside this
-# one. Take these two lines out then, and run `cargo update -p otwdesign-laravel-admin`.
-[patch.crates-io]
-otwdesign-laravel-admin = { path = "../laravel-admin-rust" }

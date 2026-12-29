@@ -31,7 +31,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.charset("utf8mb4");
             table.id();
             table.big_integer("note_id");
-            table.big_integer("user_id");
+            table.big_integer("user_id").index();
             table.string("title").length(120);
             table.text("body");
             table.string("mark").length(32);

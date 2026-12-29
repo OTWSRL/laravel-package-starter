@@ -14,8 +14,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.charset("utf8mb4");
             table.id();
             // Who wrote it, until that account is deleted. No foreign key: the users' table is the application's, and
-            // its name isn't known here.
-            table.big_integer("user_id").nullable();
+            // its name isn't known here. The index finds them when it is: without one MySQL holds every row meanwhile.
+            table.big_integer("user_id").nullable().index();
             table.string("title").length(120);
             table.string("message").length(500);
             table.boolean("showing").default(false);

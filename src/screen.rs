@@ -10,7 +10,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use otwdesign_admin::{
     Access, Action, AdminUser, BulkAction, Column, Field, Invalid, ListQuery, Listing, Notice, Resource, Row, Values,
-    View, change_within, fingerprint, seen, shown,
+    View, fingerprint, seen, shown,
 };
 
 use crate::capability::{EDIT, PUBLISH};
@@ -287,12 +287,8 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
         if let Err(invalid) = typed.ends(None, laravel::now().timestamp()) {
             return Ok(Err(invalid));
         }
-        let access = access_of(request)?;
 
-        change::make(&access, |seconds| {
-            change_within(seconds, add::<U>(access.clone(), typed.clone()))
-        })
-        .await
+        change::make(access_of(request)?, move |access| add::<U>(access, typed.clone())).await
     }
 
     async fn update(
@@ -308,11 +304,10 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
             Ok(typed) => typed,
             Err(invalid) => return Ok(Some(Err(invalid))),
         };
-        let access = access_of(request)?;
         let form = seen(request).map(str::to_owned);
 
-        change::make(&access, |seconds| {
-            change_within(seconds, save::<U>(access.clone(), id, typed.clone(), form.clone()))
+        change::make(access_of(request)?, move |access| {
+            save::<U>(access, id, typed.clone(), form.clone())
         })
         .await
     }
@@ -322,10 +317,9 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
             return Ok(Notice::error("There is no such action."));
         };
         let ids: BTreeSet<i64> = ids.iter().filter_map(|id| number(id)).collect();
-        let access = access_of(request)?;
 
-        change::make(&access, |seconds| {
-            change_within(seconds, several::<U>(access.clone(), asked, ids.clone()))
+        change::make(access_of(request)?, move |access| {
+            several::<U>(access, asked, ids.clone())
         })
         .await
     }

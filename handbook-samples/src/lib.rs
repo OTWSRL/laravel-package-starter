@@ -39,7 +39,7 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         books::register::<U>(app);
         covers::register(app);
         lending::register(app);
-        notes::register(app);
+        notes::register::<U>(app);
         papers::register::<U>(app);
         printers::register(app);
         signature::register(app);

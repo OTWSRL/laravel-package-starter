@@ -12,7 +12,7 @@ provider. Read this file whole before you change anything.
 | `src/writer.rs` | Who is asking, which records they may change, and what follows when an account is deleted |
 | `src/site_notice.rs` | The model, and what the site reads |
 | `src/screen.rs` | The list, the form, and how a record is added, saved and changed with others |
-| `src/change.rs` | One change: its time limit, and what is tried again |
+| `src/change.rs` | One change: its turn, its time limit, and what is tried again |
 | `src/settings.rs`, `src/tell.rs` | The settings screen, and the job that sends mail |
 | `src/config.rs`, `src/when.rs` | What comes from the environment, and time zones |
 | `database/migrations/` | The tables. A migration that was released is never edited: add another one |
@@ -51,19 +51,23 @@ What is this package's to do:
 
 1. **Which records.** A capability says what somebody may do, not to which records. Ask that in `find`, `update`, `bulk`
    and every other place that is given an id. A locked row in the list is what people see and protects nothing.
-2. **Ask again inside the change.** A request waits for rows that others hold. Meanwhile a role can be taken away and a
+2. **Every change that a request asks for goes through `change::make`.** It is one transaction, it has a few seconds, and
+   whoever sends a thousand of them waits for themselves.
+3. **Ask again inside the change.** A request waits for rows that others hold. Meanwhile a role can be taken away and a
    record can change. So in this order: hold the rows (`lock_for_update`), read who is asking (`Writer::now`), check that
-   the record is still what the form showed (`seen`), check the rules, write.
-3. **Hold several rows in one read, in the order of their keys.** Two changes that take them in different orders end each
+   the record is still what the form showed (`seen`), check the rules, write. Read nothing before that without holding
+   it. MySQL and MariaDB go on answering from the first such read, so a role that was taken meanwhile is still there.
+4. **Hold several rows in one read, in the order of their keys.** Two changes that take them in different orders end each
    other.
-4. **All of what was ticked, or none.** Look at every record before you change the first.
-5. **Nothing slow inside a change.** No mail, no call to a service. Do it before, or queue a job: a job that is dispatched
+5. **What may be there only once has a unique index.** Two changes at the same moment both look, find nothing, and add it.
+6. **All of what was ticked, or none.** Look at every record before you change the first.
+7. **Nothing slow inside a change.** No mail, no call to a service. Do it before, or queue a job: a job that is dispatched
    inside a change starts when the change is kept.
-6. **A job reads everything again when it runs.** What was true when it was queued may be over.
-7. **Four databases.** Use the schema and query builders. Raw SQL has to run on SQLite, PostgreSQL, MySQL and MariaDB.
-8. **Queries don't grow with the rows.** `tests/queries.rs` counts them for one record and for many.
-9. **Say what is wrong in a sentence the person can act on**, and put it beside its field with `Invalid::field`.
-10. **No name of a company** in a table, a capability, an address, a setting or a text.
+8. **A job reads everything again when it runs.** What was true when it was queued may be over.
+9. **Four databases.** Use the schema and query builders. Raw SQL has to run on SQLite, PostgreSQL, MySQL and MariaDB.
+10. **Queries don't grow with the rows.** `tests/queries.rs` counts them for one record and for many.
+11. **Say what is wrong in a sentence the person can act on**, and put it beside its field with `Invalid::field`.
+12. **No name of a company** in a table, a capability, an address, a setting or a text.
 
 ## Mistakes made most
 
@@ -91,9 +95,9 @@ What is this package's to do:
 ## Where to read more
 
 The handbook for packages explains each of these with samples. Each says at its top which file it is from: the
-`handbook-samples` are in the starter package's repository and not in a copy that was renamed. All of it is Markdown: its site has a list of every page
-in `/llms.txt` and the whole text in `/llms-full.txt`. The admin's own documentation is in its README and in its public
-types: `cargo doc --open -p otwdesign-laravel-admin`.
+`handbook-samples` are in the starter package's repository and not in a copy that was renamed. All of it is Markdown: its
+site has a list of every page in `/llms.txt` and the whole text in `/llms-full.txt`. The admin's own documentation is in
+its README and in its public types: `cargo doc --open -p otwdesign-laravel-admin`.
 
-The framework's own guides are in its crate, on this machine: `ls ~/.cargo/registry/src/*/laravel-rust-0.5.0/docs`. Read
+The framework's own guides are in its crate, on this machine: `ls ~/.cargo/registry/src/*/laravel-rust-0.7.0/docs`. Read
 the one you need (`queries.md`, `queues.md`, `mail.md`) before you guess a method's name.

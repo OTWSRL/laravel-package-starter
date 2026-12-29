@@ -1,30 +1,42 @@
 //! Formatted text, earlier versions, autosaves, View and Preview: everything a record has that people write in.
 
+use std::marker::PhantomData;
+
 use laravel::container::Registrar;
 use laravel::db::{self, Transaction};
-use laravel::model::{create, model, update};
+use laravel::event::Event;
+use laravel::model::{Deleted, create, model, update};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, tz::TimeZone};
 use laravel::{task, view::View};
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
-    Access, Action, AnyHistory, AnyOnSite, Autosaved, Column, Field, History, IntegerKey, Invalid, KeptBeside,
-    ListQuery, Listing, OnSite, RegistersAdmin, Resource, Row, SiteAddress, Values, Version, Versions, Which,
-    filter_html, kept_as_stored, stored_as_written, transaction_within,
+    Access, Action, AdminUser, AnyHistory, AnyOnSite, Autosaved, Column, Field, History, IntegerKey, Invalid,
+    KeptBeside, ListQuery, Listing, OnSite, RegistersAdmin, Resource, Row, SiteAddress, Values, Version, Versions,
+    Which, filter_html, kept_as_stored, stored_as_written,
 };
 
 const EDIT: &str = "edit_notes";
 /// How many earlier versions of a note are kept.
 const KEPT: u64 = 25;
+/// How long a change may take, in seconds, the wait for what others hold included.
+const TAKES: u16 = 5;
 
-pub(crate) fn register(app: &mut Registrar) {
+pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
+    app.events().listen_at_dispatch(goes_with::<U>).listen(goes_with::<U>);
     app.routing().web(|route| {
         route.get("/notes/{id}", show);
     });
     let admin = app.admin();
     admin.capability(EDIT, "Edit notes").roles([EDITOR]);
     let address = SiteAddress::new("/notes/{slug}").expect("it is written as a browser writes it");
-    admin.resource(Notes { address }).icon("page").order(45);
+    admin
+        .resource(Notes::<U> {
+            address,
+            user: PhantomData,
+        })
+        .icon("page")
+        .order(45);
 }
 
 #[model(table = "notes")]
@@ -58,11 +70,12 @@ struct Unsaved {
     kept_at: Timestamp,
 }
 
-pub struct Notes {
+pub struct Notes<U> {
     address: SiteAddress,
+    user: PhantomData<fn() -> U>,
 }
 
-impl Resource for Notes {
+impl<U: AdminUser> Resource for Notes<U> {
     fn slug(&self) -> &str {
         "notes"
     }
@@ -145,9 +158,13 @@ impl Resource for Notes {
     }
 
     async fn create(&self, request: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
-        let (seconds, sent) = (seconds_left(request)?, Sent::read(request, values)?);
-        let id =
-            task::spawn(async move { transaction_within(seconds, async |tx| added(tx, &sent).await).await }).await??;
+        let (access, sent) = (access(request)?, Sent::read(request, values)?);
+        // A task of its own goes to its end when the browser has left meanwhile.
+        let id = task::spawn(async move {
+            let made = access.made_within(TAKES, async |tx| added(tx, &sent).await).await?;
+            made.said(|_, _| ())
+        })
+        .await??;
 
         Ok(Ok(id.to_string()))
     }
@@ -161,10 +178,13 @@ impl Resource for Notes {
         let Some(id) = i64::spelled(id) else {
             return Ok(None);
         };
-        let (seconds, sent) = (seconds_left(request)?, Sent::read(request, values)?);
+        let (access, sent) = (access(request)?, Sent::read(request, values)?);
 
-        // A task of its own goes to its end when the browser has left meanwhile.
-        task::spawn(async move { transaction_within(seconds, async |tx| saved(tx, id, &sent).await).await }).await?
+        task::spawn(async move {
+            let made = access.made_within(TAKES, async |tx| saved(tx, id, &sent).await).await?;
+            made.said(|_, _| ())
+        })
+        .await?
     }
 
     fn history(&self) -> Option<&dyn AnyHistory> {
@@ -204,10 +224,6 @@ fn access(request: &Request) -> laravel::Result<Access> {
     };
 
     Ok(access)
-}
-
-fn seconds_left(request: &Request) -> laravel::Result<u16> {
-    access(request)?.seconds_left(5)
 }
 
 /// Keeps a note that another program wrote. Nobody has filtered its text, so it is done here.
@@ -298,7 +314,7 @@ async fn keep_what_it_said(note: &Note) -> laravel::Result<()> {
     Ok(())
 }
 
-impl History for Notes {
+impl<U: AdminUser> History for Notes<U> {
     fn texts(&self) -> Vec<&str> {
         vec!["title", "body"]
     }
@@ -367,18 +383,33 @@ impl History for Notes {
         id: Option<&str>,
         values: &Values,
     ) -> laravel::Result<Option<Result<Autosaved, Invalid>>> {
-        let (seconds, sent) = (seconds_left(request)?, Sent::read(request, values)?);
+        let (access, sent) = (access(request)?, Sent::read(request, values)?);
         let Some(id) = id else {
             // A new note becomes a draft. `values` has no word of "Show it on the site", so nobody sees it.
-            let id = task::spawn(async move { transaction_within(seconds, async |tx| added(tx, &sent).await).await })
-                .await??;
+            let id = task::spawn(async move {
+                let made = access.made_within(TAKES, async |tx| added(tx, &sent).await).await?;
+                made.said(|_, _| ())
+            })
+            .await??;
             return Ok(Some(Ok(Autosaved::added(id))));
         };
         let Some(id) = i64::spelled(id) else {
             return Ok(None);
         };
 
-        task::spawn(async move { transaction_within(seconds, async |tx| beside(tx, id, &sent).await).await }).await?
+        task::spawn(async move {
+            let made = access
+                .made_held_within::<U, _>(TAKES, async |tx, now| {
+                    if !now.can(EDIT).await? {
+                        laravel::abort!(403);
+                    }
+
+                    beside(tx, id, &sent).await
+                })
+                .await?;
+            made.said(|_, _| ())
+        })
+        .await?
     }
 
     async fn forget_autosave(&self, request: &Request, id: &str, mark: &str) -> laravel::Result<()> {
@@ -390,6 +421,16 @@ impl History for Notes {
 
         Ok(())
     }
+}
+
+/// What somebody typed and didn't save goes with their account: inside the transaction that deletes it, and once more
+/// when that is through, for what was kept meanwhile.
+async fn goes_with<U: AdminUser>(event: Event<Deleted<U>>) -> laravel::Result<()> {
+    if let Some(id) = i64::spelled(&event.model.auth_id().to_string()) {
+        Unsaved::query().filter(Unsaved::user_id.eq(id)).delete().await?;
+    }
+
+    Ok(())
 }
 
 /// Keeps what somebody typed beside the note, in the place of what was kept for them before.
@@ -456,7 +497,7 @@ fn words(title: &str, body: &str) -> Values {
     ])
 }
 
-impl OnSite for Notes {
+impl<U: AdminUser> OnSite for Notes<U> {
     fn address(&self) -> &SiteAddress {
         &self.address
     }

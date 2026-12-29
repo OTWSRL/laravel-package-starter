@@ -63,7 +63,9 @@ impl<U: AdminUser> ServiceProvider for SiteNoticesServiceProvider<U> {
 
     fn register(&self, app: &mut Registrar) {
         app.migrations().add(migrations());
-        app.events().listen_at_dispatch(writer::is_gone::<U>);
+        app.events()
+            .listen_at_dispatch(writer::is_gone::<U>)
+            .listen(writer::is_gone::<U>);
 
         let admin = app.admin();
         admin

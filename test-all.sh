@@ -29,8 +29,9 @@ step() { printf '\n== %s\n' "$1"; }
 step "The lock file holds one version of the framework"
 # With two of them nothing compiles, and the compiler's words don't say why.
 if [ "$(grep -c '^name = "laravel-rust"$' Cargo.lock)" != 1 ]; then
-    echo "Cargo.lock holds more than one laravel-rust. Move the newer one back:" >&2
-    echo "  cargo update -p laravel-rust@<the newer> --precise <the older>" >&2
+    echo "Cargo.lock holds more than one laravel-rust. Move them to the one that the admin asks for:" >&2
+    echo "  cargo tree -d    # says which there are, and who asks for them" >&2
+    echo "  cargo update -p laravel-rust@<the other> --precise <the admin's>" >&2
     exit 1
 fi
 

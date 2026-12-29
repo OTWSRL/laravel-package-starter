@@ -92,7 +92,7 @@ pub(crate) async fn names<U: AdminUser>(ids: impl IntoIterator<Item = i64>) -> l
 
 /// The site notices of an account that is deleted stay, and are nobody's from then on. A database may give the number to
 /// the next account, which would find somebody else's site notices to be its own. It runs in the transaction that deletes
-/// the account, so both happen or neither does.
+/// the account, so both happen or neither does, and once more when that is through, for one that was written meanwhile.
 pub(crate) async fn is_gone<U: AdminUser>(event: Event<Deleted<U>>) -> laravel::Result<()> {
     if let Some(id) = number(&event.model.auth_id().to_string()) {
         SiteNotice::query()

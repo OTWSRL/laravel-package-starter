@@ -8,7 +8,7 @@
 Short texts that many people write and that your site shows once somebody who may publish them says so. It is a package
 for the [admin panel](https://crates.io/crates/otwdesign-laravel-admin) for [Laravel Rust](https://laravel.com/rust).
 
-It is early, and so is Laravel Rust itself (0.5, in beta).
+It is early, and so is Laravel Rust itself (0.7, in beta).
 
 ## Installing
 
@@ -96,8 +96,8 @@ application needs three things:
 
 ## Databases
 
-SQLite, PostgreSQL, MySQL and MariaDB. MySQL and MariaDB keep each table as it is made: when `migrate` was cut short
-there, the next run stops and says what to do. It drops nothing by itself.
+SQLite, PostgreSQL, MySQL from 8.0.19 and MariaDB from 10.6. MySQL and MariaDB keep each table as it is made: when
+`migrate` was cut short there, the next run stops and says what to do. It drops nothing by itself.
 
 ## Working on it
 

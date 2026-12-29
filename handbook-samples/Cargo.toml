@@ -12,7 +12,7 @@ license = "GPL-2.0-or-later"
 publish = false
 
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = [
+laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = [
     "inertia",
     "minijinja",
     "database-sqlite",
@@ -33,11 +33,3 @@ tracing = "0.1.40"
 laravel-links = { path = "first-package" }
 # Two requests at the same moment.
 tokio = { version = "1", features = ["macros", "sync"] }
-
-# Until the five packages are on crates.io in these versions, they are taken from beside the starter package.
-[patch.crates-io]
-otwdesign-laravel-admin = { path = "../../laravel-admin-rust" }
-otwdesign-laravel-content = { path = "../../laravel-content-rust" }
-otwdesign-laravel-mailer = { path = "../../laravel-mailer-rust" }
-otwdesign-laravel-media = { path = "../../laravel-media-rust" }
-otwdesign-laravel-otp = { path = "../../laravel-otp-rust" }

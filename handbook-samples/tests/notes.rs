@@ -8,6 +8,7 @@ use laravel::db;
 use laravel::testing::prelude::*;
 use otwdesign_admin::capability::{CONTRIBUTOR, EDITOR};
 use otwdesign_admin::{Access, capability::UNFILTERED_HTML};
+use serde_json::json;
 use spatie_permission::HasRoles;
 
 const LIST: &str = "/admin/notes";
@@ -98,6 +99,61 @@ async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Applica
     assert_eq!(app.get("/notes/1").await.text(), preview);
 
     Ok(())
+}
+
+/// What somebody typed and didn't save is kept beside the note, and nobody has it any more once their account is gone.
+#[laravel::test(app = create)]
+async fn what_was_typed_and_not_saved_goes_with_the_account(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let ben = account("Ben", EDITOR).await?;
+    let mut by_eve = Browser::of(&app, &eve).await;
+    let mut by_ben = Browser::of(&app, &ben).await;
+    let new = [("title", "Bread"), ("body", "<p>Rise</p>")];
+    by_eve.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
+
+    let typed = json!({ "values": { "title": "Rye bread", "body": "<p>Rise</p>" } });
+    for browser in [&mut by_eve, &mut by_ben] {
+        browser
+            .presses(&format!("{LIST}/1/autosave"), typed.clone())
+            .await
+            .assert_ok();
+    }
+    assert_eq!(Note::find(1).await?.expect("the note").title, "Bread");
+    let whose = async || -> laravel::Result<Vec<i64>> {
+        db::table("note_autosaves").order_by("user_id").pluck("user_id").await
+    };
+    assert_eq!(whose().await?, [eve.id, ben.id]);
+
+    eve.delete().await?;
+    assert_eq!(whose().await?, [ben.id]);
+
+    Ok(())
+}
+
+/// The account is being deleted while an autosave of theirs arrives. It waits, and then finds nobody to keep it for.
+#[laravel::test]
+async fn nothing_is_kept_for_somebody_who_is_being_deleted() -> laravel::Result<()> {
+    let own = own("handbook_samples_deleted").await?;
+    let app = &own.app;
+    app.scope(async || {
+        let eve = account("Eve", EDITOR).await?;
+        let mut browser = Browser::of(app, &eve).await;
+        let new = [("title", "Bread"), ("body", "<p>Rise</p>")];
+        browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
+
+        while_it_waits("accounts", eve.id, async || eve.delete().await.map(drop), async {
+            let typed = json!({ "values": { "title": "Rye bread", "body": "<p>Rise</p>" } });
+            let answer = browser.presses(&format!("{LIST}/1/autosave"), typed).await;
+            answer.assert_forbidden();
+        })
+        .await?;
+        assert_eq!(db::table("note_autosaves").count().await?, 0);
+
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+
+    own.drop().await
 }
 
 #[laravel::test(app = create)]

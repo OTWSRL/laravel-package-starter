@@ -6,6 +6,8 @@ use common::*;
 use handbook_samples::printers::Printer;
 use laravel::db;
 use laravel::hash;
+use laravel::http::client::Attachment;
+use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use otwdesign_admin::capability::{ADMINISTRATOR, EDITOR};
@@ -43,24 +45,52 @@ async fn a_person_keeps_a_signature_on_their_own_profile(app: Application) -> la
     Ok(())
 }
 
+async fn sets_a_watchword(person: &Account, word: &str) -> laravel::Result<()> {
+    let word = hash::make(word).await?;
+    db::table("watchwords")
+        .insert(db::values! { person: person.id.to_string(), word: word.as_str() })
+        .await?;
+
+    Ok(())
+}
+
+fn types(app: &Application, word: &str) -> TestRequest {
+    app.post("/admin/login/code")
+        .form(vec![("way", "word"), ("code", word)])
+}
+
 #[laravel::test(app = create)]
 async fn whoever_has_a_watchword_is_asked_for_it(app: Application) -> laravel::Result<()> {
     let eve = account("Eve", EDITOR).await?;
-    let word = hash::make("sesame").await?;
-    db::table("watchwords")
-        .insert(db::values! { person: eve.id.to_string(), word: word.as_str() })
-        .await?;
+    sets_a_watchword(&eve, "sesame").await?;
     let mut browser = Browser::of(&app, &eve).await;
     browser.get("/admin/books").await.assert_redirect_to("/admin/login");
 
-    let code = |word: &str| {
-        app.post("/admin/login/code")
-            .form(vec![("way", "word"), ("code", word)])
-    };
-    browser.send(code("wrong")).await;
+    browser.send(types(&app, "wrong")).await;
     browser.get("/admin/books").await.assert_redirect_to("/admin/login");
-    browser.send(code("sesame")).await;
+    browser.send(types(&app, "sesame")).await;
     browser.get("/admin/books").await.assert_ok();
+
+    Ok(())
+}
+
+/// Somebody sets a word while a session of theirs is open that was let in on the password alone. It is asked for the word
+/// before it changes anything.
+#[laravel::test(app = create)]
+async fn a_session_from_before_the_watchword_changes_nothing_without_it(app: Application) -> laravel::Result<()> {
+    let ada = account("Ada", ADMINISTRATOR).await?;
+    let mut browser = Browser::of(&app, &ada).await;
+    let import = || {
+        app.post("/admin/reports/import")
+            .header("sec-fetch-site", "same-origin")
+            .attach("books", Attachment::from_data("one\ntwo\n", "books.csv"))
+    };
+    browser.send(import()).await.assert_ok().assert_see("2 lines read.");
+
+    sets_a_watchword(&ada, "sesame").await?;
+    browser.send(import()).await.assert_redirect_to("/admin/login/code");
+    browser.send(types(&app, "sesame")).await;
+    browser.send(import()).await.assert_ok();
 
     Ok(())
 }
