@@ -38,11 +38,13 @@ async fn a_list_is_searched_sorted_and_narrowed(app: Application) -> laravel::Re
     let eve = account("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     put_up(&app, &mut browser, "Kitchen").await.assert_redirect();
+    let shelf = the_only("shelves").await?;
+    let its_number = shelf.to_string();
     let on_it = [
         ("title", "Bread"),
         ("author", "Ada"),
         ("year", "1984"),
-        ("shelves", "1"),
+        ("shelves", its_number.as_str()),
     ];
     browser.saves(&format!("{LIST}/new"), &on_it).await.assert_redirect();
     let a_file = [
@@ -54,13 +56,14 @@ async fn a_list_is_searched_sorted_and_narrowed(app: Application) -> laravel::Re
     browser.saves(&format!("{LIST}/new"), &a_file).await.assert_redirect();
 
     assert_eq!(titles(&mut browser, LIST).await, ["Atlas", "Bread"]);
+    let on_the_shelf = format!("?filter%5Bshelf%5D={shelf}");
     for (question, found) in [
         ("?s=brea", vec!["Bread"]),
         ("?s=bob", vec!["Atlas"]),
         ("?orderby=year&order=desc", vec!["Bread", "Atlas"]),
         ("?view=file", vec!["Atlas"]),
         ("?view=paper", vec!["Bread"]),
-        ("?filter%5Bshelf%5D=1", vec!["Bread"]),
+        (on_the_shelf.as_str(), vec!["Bread"]),
     ] {
         assert_eq!(
             titles(&mut browser, &format!("{LIST}{question}")).await,
@@ -101,7 +104,8 @@ async fn a_form_judges_what_only_the_package_knows(app: Application) -> laravel:
         ("tags", "rye, oven"),
     ];
     browser.saves(&new, &good).await.assert_redirect();
-    let form = browser.page(&format!("{LIST}/1/edit")).await["props"]["values"].clone();
+    let form = format!("{LIST}/{}/edit", the_only("books").await?);
+    let form = browser.page(&form).await["props"]["values"].clone();
     assert_eq!(form["tags"], "rye, oven");
     assert_eq!(form["owner"], owner);
     let names = browser.get("/admin/book-tags?lookup=tags&s=ry").await;
@@ -137,7 +141,9 @@ async fn a_shelf_is_added_beside_its_list_and_has_a_name_of_its_own(app: Applica
     let again = put_up(&app, &mut browser, "Kitchen").await;
     assert!(refused(again).contains("There is a shelf with this name already."));
 
-    browser.bulk("/admin/shelves", "delete", &[1]).await;
+    browser
+        .bulk("/admin/shelves", "delete", &[the_only("shelves").await?])
+        .await;
     assert_eq!(browser.told("/admin/shelves").await, "Shelves deleted: 1.");
     assert_eq!(db::table("shelves").count().await?, 0);
 

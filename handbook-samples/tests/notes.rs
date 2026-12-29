@@ -12,14 +12,22 @@ use serde_json::json;
 use spatie_permission::HasRoles;
 
 const LIST: &str = "/admin/notes";
-const FORM: &str = "/admin/notes/1/edit";
 
 fn create() -> Application {
     with_samples().create()
 }
 
+async fn note() -> laravel::Result<Note> {
+    Ok(Note::find(the_only("notes").await?).await?.expect("the note"))
+}
+
 async fn text() -> laravel::Result<String> {
-    Ok(Note::find(1).await?.expect("the note").body)
+    Ok(note().await?.body)
+}
+
+/// The address of the note's form.
+async fn form_of_it() -> laravel::Result<String> {
+    Ok(format!("{LIST}/{}/edit", the_only("notes").await?))
 }
 
 #[laravel::test(app = create)]
@@ -37,23 +45,24 @@ async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Appl
         "<p>Rise</p>steal()",
         "the tag goes, and its words stay as text"
     );
+    let at = &form_of_it().await?;
 
     let mut by_eve = Browser::of(&app, &eve).await;
-    by_eve.saves(FORM, &typed).await.assert_redirect();
+    by_eve.saves(at, &typed).await.assert_redirect();
     assert!(text().await?.contains("<script"));
 
     // Cal changes the title and leaves the text as it stands: it is kept to the letter.
-    by_cal.saves(FORM, &[("title", "Rye bread")]).await.assert_redirect();
+    by_cal.saves(at, &[("title", "Rye bread")]).await.assert_redirect();
     assert!(text().await?.contains("<script"));
 
     // Eve takes the script out while Cal has the form open. His save doesn't bring it back.
-    let form = by_cal.form(FORM).await;
-    by_eve.saves(FORM, &[("body", "<p>Rise</p>")]).await.assert_redirect();
+    let form = by_cal.form(at).await;
+    by_eve.saves(at, &[("body", "<p>Rise</p>")]).await.assert_redirect();
     by_cal
-        .sends(FORM, &form, &[("title", "White bread")])
+        .sends(at, &form, &[("title", "White bread")])
         .await
         .assert_redirect();
-    let told = by_cal.told(FORM).await;
+    let told = by_cal.told(at).await;
     assert!(told.contains("changed"), "{told}");
     assert_eq!(text().await?, "<p>Rise</p>");
 
@@ -66,13 +75,15 @@ async fn a_change_keeps_what_the_note_said_before(app: Application) -> laravel::
     let mut browser = Browser::of(&app, &eve).await;
     let new = [("title", "One"), ("body", "<p>First</p>")];
     browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
-    browser.saves(FORM, &[("title", "Two")]).await.assert_redirect();
+    let id = the_only("notes").await?;
+    let at = format!("{LIST}/{id}/edit");
+    browser.saves(&at, &[("title", "Two")]).await.assert_redirect();
     // A tick box is no word of the note, and makes no version.
-    browser.saves(FORM, &[("public", "1")]).await.assert_redirect();
+    browser.saves(&at, &[("public", "1")]).await.assert_redirect();
 
-    let form = browser.page(FORM).await["props"].to_string();
+    let form = browser.page(&at).await["props"].to_string();
     assert!(form.contains("\"revisions\":1"), "{form}");
-    let screen = browser.page(&format!("{LIST}/1/revisions")).await["props"].to_string();
+    let screen = browser.page(&format!("{LIST}/{id}/revisions")).await["props"].to_string();
     assert!(!screen.contains("First"), "the words are asked for one at a time");
 
     Ok(())
@@ -85,9 +96,12 @@ async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Applica
     let new = [("title", "A <b> title"), ("body", "<p>First</p>")];
     browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
 
-    app.get("/notes/1").await.assert_not_found();
-    app.get("/admin/notes/1/preview").await.assert_redirect();
-    let preview = browser.get("/admin/notes/1/preview").await;
+    let id = the_only("notes").await?;
+    let (on_the_site, in_the_admin) = (format!("/notes/{id}"), format!("{LIST}/{id}/preview"));
+
+    app.get(on_the_site.as_str()).await.assert_not_found();
+    app.get(in_the_admin.as_str()).await.assert_redirect();
+    let preview = browser.get(&in_the_admin).await;
     preview.assert_ok();
     let preview = preview.text();
     assert!(
@@ -95,8 +109,9 @@ async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Applica
         "{preview}"
     );
 
-    browser.saves(FORM, &[("public", "1")]).await.assert_redirect();
-    assert_eq!(app.get("/notes/1").await.text(), preview);
+    let form = form_of_it().await?;
+    browser.saves(&form, &[("public", "1")]).await.assert_redirect();
+    assert_eq!(app.get(on_the_site.as_str()).await.text(), preview);
 
     Ok(())
 }
@@ -111,14 +126,12 @@ async fn what_was_typed_and_not_saved_goes_with_the_account(app: Application) ->
     let new = [("title", "Bread"), ("body", "<p>Rise</p>")];
     by_eve.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
 
+    let autosave = format!("{LIST}/{}/autosave", the_only("notes").await?);
     let typed = json!({ "values": { "title": "Rye bread", "body": "<p>Rise</p>" } });
     for browser in [&mut by_eve, &mut by_ben] {
-        browser
-            .presses(&format!("{LIST}/1/autosave"), typed.clone())
-            .await
-            .assert_ok();
+        browser.presses(&autosave, typed.clone()).await.assert_ok();
     }
-    assert_eq!(Note::find(1).await?.expect("the note").title, "Bread");
+    assert_eq!(note().await?.title, "Bread");
     let whose = async || -> laravel::Result<Vec<i64>> {
         db::table("note_autosaves").order_by("user_id").pluck("user_id").await
     };
@@ -141,9 +154,11 @@ async fn nothing_is_kept_for_somebody_who_is_being_deleted() -> laravel::Result<
         let new = [("title", "Bread"), ("body", "<p>Rise</p>")];
         browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
 
+        let autosave = format!("{LIST}/{}/autosave", the_only("notes").await?);
+
         while_it_waits("accounts", eve.id, async || eve.delete().await.map(drop), async {
             let typed = json!({ "values": { "title": "Rye bread", "body": "<p>Rise</p>" } });
-            let answer = browser.presses(&format!("{LIST}/1/autosave"), typed).await;
+            let answer = browser.presses(&autosave, typed).await;
             answer.assert_forbidden();
         })
         .await?;
@@ -177,27 +192,29 @@ async fn a_script_that_was_taken_out_meanwhile_stays_out() -> laravel::Result<()
         let mut by_eve = Browser::of(app, &eve).await;
         by_eve.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
         let mut by_cal = Browser::of(app, &cal).await;
-        let form = by_cal.form(FORM).await;
+        let id = the_only("notes").await?;
+        let at = format!("{LIST}/{id}/edit");
+        let form = by_cal.form(&at).await;
 
         while_it_waits(
             "notes",
-            1,
+            id,
             async || {
                 db::table("notes")
-                    .filter(db::col("id").eq(1))
+                    .filter(db::col("id").eq(id))
                     .update(db::values! { body: "<p>Rise</p>" })
                     .await
                     .map(drop)
             },
             async {
                 by_cal
-                    .sends(FORM, &form, &[("title", "White bread")])
+                    .sends(&at, &form, &[("title", "White bread")])
                     .await
                     .assert_redirect();
             },
         )
         .await?;
-        let note = Note::find(1).await?.expect("the note");
+        let note = note().await?;
         assert_eq!((note.title.as_str(), note.body.as_str()), ("Bread", "<p>Rise</p>"));
 
         Ok::<_, laravel::Error>(())

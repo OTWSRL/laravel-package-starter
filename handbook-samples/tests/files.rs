@@ -63,13 +63,15 @@ async fn a_cover_is_a_picture_of_the_library(app: Application) -> laravel::Resul
         .await
         .assert_created();
 
+    let paper = the_only("papers").await?.to_string();
     let new = "/admin/albums/new";
-    for cover in ["1", "99", "nonsense"] {
+    for cover in [paper.as_str(), "999999", "nonsense"] {
         let answer = browser.saves(new, &[("name", "Summer"), ("cover", cover)]).await;
         assert!(refused(answer).contains("cover"), "{cover}: {}", refused(answer));
     }
     browser.saves(new, &[("name", "Summer")]).await.assert_redirect();
-    assert_eq!(Album::find(1).await?.expect("the album").cover_id, None);
+    let album = Album::find(the_only("albums").await?).await?.expect("the album");
+    assert_eq!(album.cover_id, None);
 
     Ok(())
 }
@@ -82,14 +84,15 @@ async fn somebody_without_the_library_leaves_the_cover_as_it_is(app: Application
         .insert(laravel::db::values! { name: "Summer", cover_id: 7 })
         .await?;
     let mut browser = Browser::of(&app, &cal).await;
-    let form = "/admin/albums/1/edit";
+    let id = the_only("albums").await?;
+    let form = &format!("/admin/albums/{id}/edit");
     let fields = browser.page(form).await["props"]["fields"].to_string();
     assert!(!fields.contains("cover"), "{fields}");
     browser
         .saves(form, &[("name", "Autumn"), ("cover", "9")])
         .await
         .assert_redirect();
-    let album = Album::find(1).await?.expect("the album");
+    let album = Album::find(id).await?.expect("the album");
     assert_eq!((album.name.as_str(), album.cover_id), ("Autumn", Some(7)));
 
     Ok(())

@@ -55,3 +55,12 @@ pub fn with_samples() -> ApplicationBuilder {
 pub async fn own(name: &'static str) -> laravel::Result<Own> {
     Own::new(name, &database(), |url| samples(host(url))).await
 }
+
+/// The number of the only row of `table`. No test may take it for 1: a database that a test before this one has used goes
+/// on counting.
+pub async fn the_only(table: &'static str) -> laravel::Result<i64> {
+    let ids: Vec<i64> = laravel::db::table(table).pluck("id").await?;
+    assert_eq!(ids.len(), 1, "the rows of {table}");
+
+    Ok(ids[0])
+}

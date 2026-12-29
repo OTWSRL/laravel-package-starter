@@ -104,7 +104,8 @@ async fn a_card_shows_more_to_whoever_typed_their_password_lately(app: Applicati
     browser.saves("/admin/printers/new", &new).await.assert_redirect();
     assert_eq!(Printer::query().count().await?, 1);
 
-    let at = "/admin/printers/1/card";
+    let id = the_only("printers").await?;
+    let at = &format!("/admin/printers/{id}/card");
     let refused = browser
         .presses(at, json!({ "action": "test", "values": { "page": "" } }))
         .await
@@ -123,7 +124,7 @@ async fn a_card_shows_more_to_whoever_typed_their_password_lately(app: Applicati
     // Somebody who holds the capability and doesn't manage users sees the card, and no form.
     eve.give_permission_to("manage_printers").await?;
     let mut hers = Browser::of(&app, &eve).await;
-    hers.get("/admin/printers/1/edit").await.assert_forbidden();
+    hers.get(&format!("/admin/printers/{id}/edit")).await.assert_forbidden();
     let card = hers.page(at).await["props"].to_string();
     assert!(
         card.contains("10.0.0.7") && !card.contains("Show the address"),

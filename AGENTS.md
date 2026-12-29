@@ -79,6 +79,8 @@ What is this package's to do:
 - A page has a view, and `include` in `Cargo.toml` or `build.rs` doesn't name its folder.
 - `daily_at("07:00")` is taken for the time of the place. The scheduler knows UTC alone.
 - A test passes with the protection taken out. Take it out once, and see the test fail.
+- A test takes the first record's number for 1. On SQLite it is. A server's database is used by one test after another, and
+  goes on counting: ask for the number, as `record` in `tests/common/mod.rs` does.
 - A migration that was released is edited. Sites that ran it never run it again.
 - A capability is added, and nobody has it: `admin:install` has to run after the update. Say so in the README.
 - `Cargo.lock` has two versions of `laravel-rust`, and the compiler says that a trait isn't implemented.
