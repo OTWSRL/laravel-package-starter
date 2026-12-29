@@ -26,8 +26,7 @@ git ls-files -co --exclude-standard | while IFS= read -r file; do
     mkdir -p "$copy/$(dirname "$file")"
     cp -p "$file" "$copy/$file"
 done
-# Where cargo finds the admin: beside the copy, as beside this one, and as a cargo setting of this folder says.
-[ ! -d "$root/../laravel-admin-rust" ] || ln -s "$root/../laravel-admin-rust" "$place/laravel-admin-rust"
+# A folder may have settings of its own for cargo.
 [ ! -d .cargo ] || cp -R .cargo "$copy/"
 
 cd "$copy"

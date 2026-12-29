@@ -1,14 +1,4 @@
 # Everything here is what ./test-all.sh runs on your own machine.
-#
-# In a private repository the jobs don't run on GitHub unless switched on, since they cost paid minutes there:
-#   gh variable set CI_ON_GITHUB -R <owner>/<repo> --body true    turns them on for every push
-#   gh variable delete CI_ON_GITHUB -R <owner>/<repo>             turns them off
-#   gh workflow run CI -R <owner>/<repo>                          runs them once
-# In a public one, where they cost nothing, take the line that begins with `if:` out.
-#
-# Until version 0.2.0 of the admin is on crates.io, Cargo.toml looks for it in a folder beside this one, so the job
-# checks it out there. Its repository is private: ADMIN_READ_TOKEN is a token that may read that one repository and
-# nothing else, and without it the job can't run. Take that step out with the last two lines of Cargo.toml.
 name: CI
 
 on:
@@ -20,64 +10,30 @@ on:
 permissions:
   contents: read
 
+env:
+  # The runner's disk is small: one folder for all that is built, and no debugger's information in it.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
 jobs:
   test:
-    if: vars.CI_ON_GITHUB == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       # Each action is named by the commit it was at when it was added: a tag can be moved.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          path: package
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: OTWSRL/laravel-admin-rust
-          path: laravel-admin-rust
-          token: ${{ secrets.ADMIN_READ_TOKEN }}
-          persist-credentials: false
-      # starter: the handbook's samples build with the other four packages, which the same token has to read
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: OTWSRL/laravel-content-rust
-          path: laravel-content-rust
-          token: ${{ secrets.ADMIN_READ_TOKEN }}
-          persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: OTWSRL/laravel-media-rust
-          path: laravel-media-rust
-          token: ${{ secrets.ADMIN_READ_TOKEN }}
-          persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: OTWSRL/laravel-otp-rust
-          path: laravel-otp-rust
-          token: ${{ secrets.ADMIN_READ_TOKEN }}
-          persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: OTWSRL/laravel-mailer-rust
-          path: laravel-mailer-rust
-          token: ${{ secrets.ADMIN_READ_TOKEN }}
-          persist-credentials: false
-      # /starter
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package/package-lock.json
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: package
       - run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium firefox webkit
-        working-directory: package
       # The script asks for the servers, and starts none itself.
       - run: docker compose -f tests/databases.yml up -d --wait
-        working-directory: package
       - run: ./test-all.sh
-        working-directory: package

@@ -14,9 +14,6 @@ PostgreSQL, MySQL and MariaDB, and for nothing else.
    cd laravel-recipes
    ```
 
-   Until version 0.2.0 of the admin is on crates.io, put a copy of the admin's repository beside it, in a folder named
-   `laravel-admin-rust`. The last lines of `Cargo.toml` point there.
-
 2. **Give it your name**: the crate's, what one record is called, and what several are.
 
    ```sh

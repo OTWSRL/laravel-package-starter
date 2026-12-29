@@ -150,11 +150,10 @@ def main() -> None:
     if left:
         sys.exit("These still have the old name:\n" + "\n".join(left))
     # The lock file lists the packages by their names, so cargo puts this one in its new place; and names of another
-    # length break lines elsewhere.
-    for command in (["cargo", "metadata", "--format-version", "1", "--offline"], ["cargo", "fmt", "--all"]):
-        done = subprocess.run(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        if done.returncode != 0:
-            print(f"`{' '.join(command)}` failed: run it once you are online.\n{done.stderr}", file=sys.stderr)
+    # length break lines elsewhere. On a machine that has built nothing yet, the first of the two gets the crates.
+    for command in (["cargo", "metadata", "--format-version", "1"], ["cargo", "fmt", "--all"]):
+        if subprocess.run(command, cwd=ROOT, stdout=subprocess.DEVNULL).returncode != 0:
+            print(f"`{' '.join(command)}` failed: run it again once that is mended.", file=sys.stderr)
     print(f"This is {asked.crate} now. Next: ./test-all.sh --quick, and the first lines of Cargo.toml and README.md.")
 
 

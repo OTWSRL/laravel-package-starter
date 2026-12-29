@@ -3,7 +3,7 @@
 
     ./handbook-samples/follow.py <the folder of the handbook's Markdown> first-package | starter
 
-It takes this repository's last commit for the one the page clones, and the admin from beside it.
+It takes this repository's last commit for the one the page clones, and all else from where a reader gets it.
 """
 
 import http.cookiejar
@@ -79,7 +79,6 @@ def main() -> None:
     password = secrets.token_urlsafe(16)
     with tempfile.TemporaryDirectory() as folder:
         place = pathlib.Path(folder).resolve()
-        (place / "laravel-admin-rust").symlink_to(ROOT.parent / "laravel-admin-rust")
         environment = os.environ | {
             "GIT_CONFIG_COUNT": "1",
             "GIT_CONFIG_KEY_0": f"url.file://{urllib.parse.quote(str(ROOT))}.insteadOf",

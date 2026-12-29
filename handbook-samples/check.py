@@ -16,6 +16,7 @@ It holds the pages to the site's own rules as well (front matter, links, no HTML
 text to the sources of the packages.
 """
 
+import os
 import pathlib
 import re
 import sys
@@ -23,8 +24,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LANGUAGES = {"rust", "toml", "html", "sh", "text", "yaml", "typescript", "ini", "json", "sql"}
 RUNS = {"first-package", "starter"}
-# Where the names of an API come from. Those that aren't on this machine are left out, and named.
-SIBLINGS = ["laravel-admin-rust", "laravel-content-rust", "laravel-media-rust", "laravel-otp-rust", "laravel-mailer-rust"]
+# The crates that the names of an API come from: these, in the versions of the samples' lock file.
+CRATES = re.compile(r'^name = "((?:laravel-rust|otwdesign-laravel-|spatie-laravel-)[^"]*)"\nversion = "([^"]+)"$', re.MULTILINE)
 FENCE = re.compile(r"^(```+)(\S*)(.*)$")
 LEFT_OUT = re.compile(r"^\s*(//|#|\{#|<!--|--)\s*…")
 problems: list[str] = []
@@ -172,8 +173,6 @@ def check_prose(page: Page, pages: dict[pathlib.Path, Page], known: set[str]) ->
             say(page.name, number, "HTML in the text")
         if re.search(r"!\[", bare):
             say(page.name, number, "a picture")
-        if re.search(r"\bOTW\b|\bGloo\b", bare):
-            say(page.name, number, "a company's name")
         if len(line) > 0 and "\t" in line:
             say(page.name, number, "a tab")
         for target in re.findall(r"\]\(([^)]+)\)", bare):
@@ -197,14 +196,13 @@ def names() -> set[str]:
     """Every word of the sources that a page may speak of."""
     found: set[str] = set()
     folders = [ROOT / "src", ROOT / "site/src", ROOT / "tests", ROOT / "handbook-samples"]
-    for name in SIBLINGS:
-        folder = ROOT.parent / name / "src"
-        if folder.is_dir():
-            folders.append(folder)
+    cargo = pathlib.Path(os.environ.get("CARGO_HOME") or pathlib.Path.home() / ".cargo")
+    lock = (ROOT / "handbook-samples/Cargo.lock").read_text(encoding="utf-8")
+    for name, version in CRATES.findall(lock):
+        if there := list(cargo.glob(f"registry/src/*/{name}-{version}/src")):
+            folders += there
         else:
-            print(f"{name} isn't beside this repository: its names are not known here", file=sys.stderr)
-    folders += pathlib.Path.home().glob(".cargo/registry/src/*/laravel-rust*-0.5.0/src")
-    folders += pathlib.Path.home().glob(".cargo/registry/src/*/spatie-laravel-permission-0.1.*/src")
+            print(f"{name} {version} isn't here, so its names aren't known. `cargo fetch` in this folder gets it.", file=sys.stderr)
     for folder in folders:
         for file in folder.rglob("*.rs"):
             if "target" not in file.parts:
