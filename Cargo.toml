@@ -46,3 +46,11 @@ members = ["site"]
 # starter: the handbook's samples are a workspace of their own
 exclude = ["handbook-samples"]
 # /starter
+
+# The hash of a password is slow on purpose, and many times slower in a build that isn't optimised. The admin gives a
+# change five seconds, and a new password is hashed within them.
+[profile.dev.package.bcrypt]
+opt-level = 3
+
+[profile.dev.package.blowfish]
+opt-level = 3

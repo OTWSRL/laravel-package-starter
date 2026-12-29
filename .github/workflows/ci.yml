@@ -1,39 +1,67 @@
 # Everything here is what ./test-all.sh runs on your own machine.
+#
+# What a run of a public repository prints is public. A pull request can come from anybody: the job reads this repository
+# and nothing more, it is given no secret, and no text of a pull request's gets into a command.
 name: CI
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
-# The jobs read the repository and nothing more.
 permissions:
   contents: read
 
+# A push ends the run of the same branch before it. On main every commit has a run that goes to its end.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+# The runner's disk is small: one folder for all that is built, and nothing in it that a debugger would read.
 env:
-  # The runner's disk is small: one folder for all that is built, and no debugger's information in it.
-  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
-  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
 jobs:
   test:
+    # A private repository pays for its minutes, so nothing runs there. Take this line out if yours is private and may.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
+      # What the runner brings for Android, .NET and Haskell is of no use here.
+      - name: Room on the disk
+        working-directory: /
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
       # Each action is named by the commit it was at when it was added: a tag can be moved.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium firefox webkit
-      # The script asks for the servers, and starts none itself.
-      - run: docker compose -f tests/databases.yml up -d --wait
+      # The registry's crates and what was built of them, by the lock file. Only main writes it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Browsers
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+      # The script asks for the servers running, and starts none itself.
+      - name: Servers
+        run: docker compose -f tests/databases.yml up -d --wait
       - run: ./test-all.sh
+      - name: What is left of the disk
+        if: always()
+        working-directory: /
+        run: df -h /

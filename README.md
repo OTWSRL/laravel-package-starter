@@ -1,6 +1,7 @@
 <!-- starter -->
 > **This is a starter.** It is a whole package that you copy and rename to begin one of your own:
-> [STARTER.md](STARTER.md) says how, in five steps.
+> [STARTER.md](STARTER.md) says how, in five steps. The example isn't on crates.io: what follows is written as your own
+> package's README will be.
 <!-- /starter -->
 
 # Site notices for Laravel Rust
@@ -11,6 +12,9 @@ for the [admin panel](https://crates.io/crates/otwdesign-laravel-admin) for [Lar
 It is early, and so is Laravel Rust itself (0.7, in beta).
 
 ## Installing
+
+Your application has the admin already, installed as
+[the admin's README](https://crates.io/crates/otwdesign-laravel-admin) says, with its lines for a development build.
 
 1. Add the crate beside the admin, in your application's `Cargo.toml`:
 

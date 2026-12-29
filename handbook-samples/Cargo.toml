@@ -33,3 +33,11 @@ tracing = "0.1.40"
 laravel-links = { path = "first-package" }
 # Two requests at the same moment.
 tokio = { version = "1", features = ["macros", "sync"] }
+
+# The hash of a password is slow on purpose, and many times slower in a build that isn't optimised. The admin gives a
+# change five seconds, and a new password is hashed within them.
+[profile.dev.package.bcrypt]
+opt-level = 3
+
+[profile.dev.package.blowfish]
+opt-level = 3

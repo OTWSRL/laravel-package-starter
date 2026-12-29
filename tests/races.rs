@@ -219,3 +219,33 @@ async fn of_two_saves_at_once_one_is_told() -> laravel::Result<()> {
 
     own.drop().await
 }
+
+/// A record is written while its writer's account is being deleted, after the records there were have been found. It is
+/// nobody's too, once the account is gone.
+#[laravel::test]
+async fn a_record_written_while_its_writer_is_deleted_is_nobodys() -> laravel::Result<()> {
+    let own = own("site_notices_deleted").await?;
+    let app = &own.app;
+    app.scope(async || {
+        let cal = account("Cal", CONTRIBUTOR).await?;
+        record(&cal, "Before", false).await?;
+
+        db::transaction(async |_| {
+            cal.clone().delete().await?;
+            assert_eq!(stored().await?[0].user_id, None, "before the deletion is through");
+            record(&cal, "Meanwhile", false).await.map(drop)
+        })
+        .await?;
+        let whose: Vec<(String, Option<i64>)> = stored()
+            .await?
+            .into_iter()
+            .map(|one| (one.title, one.user_id))
+            .collect();
+        assert_eq!(whose, [("Before".to_owned(), None), ("Meanwhile".to_owned(), None)]);
+
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+
+    own.drop().await
+}
