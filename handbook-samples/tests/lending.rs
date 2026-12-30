@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use handbook_samples::lending::{Letter, address_in_the_admin, lend, send_code, take_back, tell_managers};
+use handbook_samples::lending::{Letter, lend, send_code, take_back, tell_managers};
 use laravel::mail::Message;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
@@ -119,10 +119,9 @@ async fn whoever_manages_users_is_told(app: Application) -> laravel::Result<()> 
     account("Eve", EDITOR).await?;
     tell_managers::<Account>("Mail goes out by another service now.").await?;
     letters.assert_queued_times::<Message>(1);
-    assert_eq!(
-        address_in_the_admin("settings/weather"),
-        "https://example.test/admin/settings/weather"
-    );
+    let queued = letters.queued::<Message>();
+    let text = queued[0].text().unwrap_or_default();
+    assert!(text.ends_with("https://example.test/admin/settings/weather"), "{text}");
     app.get("/healthy").await.assert_ok();
 
     Ok(())

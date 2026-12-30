@@ -3,7 +3,7 @@
 use laravel::mail::{self, Message};
 use laravel::time::{Span, ToSpan};
 use otwdesign_admin::AdminConfig;
-use otwdesign_admin::mail::Line;
+use otwdesign_admin::mail::{Line, whole_address};
 
 use crate::screen::SLUG;
 use crate::settings;
@@ -61,14 +61,16 @@ fn letter(waiting: u64) -> Message {
             format!("{several} site notices wait"),
         ),
     };
-    let config = laravel::config();
-    let site = config.app.url.trim_end_matches('/');
-    let list = config.section::<AdminConfig>().url(SLUG);
+    let waiting = laravel::config()
+        .section::<AdminConfig>()
+        .url(&format!("{SLUG}?view=waiting"));
+    // A mail needs the whole address, under the one that the site is set to have.
+    let list = whole_address(&waiting);
 
     Message::new()
         .subject(subject)
         .text(format!(
-            "{waits} until somebody who may publish has looked.\n\nSee them here: {site}{list}?view=waiting\n"
+            "{waits} until somebody who may publish has looked.\n\nSee them here: {list}\n"
         ))
         .with(Line::of(LINE))
 }
