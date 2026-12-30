@@ -76,6 +76,37 @@ async fn a_cover_is_a_picture_of_the_library(app: Application) -> laravel::Resul
     Ok(())
 }
 
+/// Nobody is signed in here. The papers stand in for a library of pictures, and every one of them is for everybody.
+#[laravel::test(app = create)]
+async fn a_visitor_sees_the_cover_of_an_album_that_is_on_the_site(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let eve = user_in("Eve", EDITOR).await?;
+    let sent = upload(&app, b"%PDF-1.7 words", "tea & <cake>.pdf");
+    Browser::of(&app, &eve).await.send(sent).await.assert_created();
+    let paper = the_only("papers").await?;
+    let album = |name: &'static str, cover: Option<i64>, on_site: bool| {
+        laravel::db::table("albums").insert_get_id(
+            laravel::db::values! { name: name, cover_id: cover, on_site: on_site },
+            "id",
+        )
+    };
+    let summer = album("Summer", Some(paper), true).await?;
+    let draft = album("Autumn", Some(paper), false).await?;
+    let gone = album("Winter", Some(paper + 1000), true).await?;
+
+    let shown = app.get(format!("/albums/{summer}")).await;
+    shown.assert_ok();
+    let shown = shown.text();
+    assert!(shown.contains("papers/"), "the address: {shown}");
+    assert!(shown.contains("tea &amp; &lt;cake&gt;.pdf"), "{shown}");
+    app.get(format!("/albums/{draft}")).await.assert_not_found();
+    let gone = app.get(format!("/albums/{gone}")).await;
+    gone.assert_ok();
+    assert!(!gone.text().contains("papers/"), "{}", gone.text());
+
+    Ok(())
+}
+
 #[laravel::test(app = create)]
 async fn somebody_without_the_library_leaves_the_cover_as_it_is(app: Application) -> laravel::Result<()> {
     let cal = user_in("Cal", CONTRIBUTOR).await?;

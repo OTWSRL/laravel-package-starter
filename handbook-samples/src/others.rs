@@ -6,7 +6,7 @@ use laravel::http::client;
 use laravel::mail::SentMessage;
 use laravel::prelude::*;
 use laravel::view::View;
-use otwdesign_admin::Field;
+use otwdesign_admin::{Field, Library};
 use otwdesign_content::{Kind, find_published, published};
 use otwdesign_mailer::{Failure, Letter, RegistersMailer, Service, Settings, http};
 use otwdesign_otp::{Channel, Message, RegistersOtp};
@@ -42,7 +42,7 @@ struct Teaser {
 async fn latest() -> laravel::Result<View> {
     let posts = published(Kind::Post).limit(10).get().await?;
     let ids: Vec<i64> = posts.iter().filter_map(|post| post.featured_media).collect();
-    let pictures = otwdesign_media::attachments(&ids).await?;
+    let pictures = Library::for_visitors(&ids).await?;
 
     let mut teasers = Vec::new();
     for post in posts {

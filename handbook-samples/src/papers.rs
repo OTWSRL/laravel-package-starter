@@ -97,6 +97,16 @@ impl<U: AdminUser> Resource for Papers<U> {
         })
     }
 
+    async fn for_visitors(&self, ids: &[String]) -> laravel::Result<Vec<(String, Attachment)>> {
+        let ids: Vec<i64> = ids.iter().filter_map(|id| i64::spelled(id)).collect();
+        let mut files = Vec::new();
+        for paper in Paper::query().filter(Paper::id.is_in(ids)).get().await? {
+            files.push((paper.id.to_string(), file(&paper).await?));
+        }
+
+        Ok(files)
+    }
+
     async fn list(&self, _: &Request, query: &ListQuery) -> laravel::Result<Listing> {
         let page = Paper::query()
             .order_by(Paper::id.desc())

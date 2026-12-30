@@ -1,10 +1,10 @@
-//! A form that keeps a picture of the library: whichever package that library is from.
-
-use std::collections::BTreeMap;
+//! A form that keeps a picture of the library, and the page that shows it to visitors: whichever package that library is
+//! from.
 
 use laravel::container::Registrar;
 use laravel::model::{create, model, update};
 use laravel::prelude::*;
+use laravel::view::View;
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
     Access, Action, Column, Field, IntegerKey, Invalid, Library, ListQuery, Listing, RegistersAdmin, Resource, Row,
@@ -16,6 +16,10 @@ const EDIT: &str = "edit_albums";
 pub(crate) fn register(app: &mut Registrar) {
     app.admin().capability(EDIT, "Edit albums").roles([EDITOR]);
     app.admin().resource(Albums).order(46);
+    app.views().namespace("covers", laravel::embed!("resources/covers"));
+    app.routing().web(|route| {
+        route.get("/albums/{id}", show);
+    });
 }
 
 #[model(table = "albums")]
@@ -24,6 +28,7 @@ pub struct Album {
     pub name: String,
     /// The library's record. It has no foreign key: the library may be any package's.
     pub cover_id: Option<i64>,
+    pub on_site: bool,
 }
 
 pub struct Albums;
@@ -72,7 +77,10 @@ impl Resource for Albums {
     }
 
     async fn fields(&self, request: &Request, id: Option<&str>) -> laravel::Result<Vec<Field>> {
-        let mut fields = vec![Field::text("name", "Name").required().max(80)];
+        let mut fields = vec![
+            Field::text("name", "Name").required().max(80),
+            Field::checkbox("on_site", "Show it on the site"),
+        ];
         // `None` where there is no library, or this person may not see it. Then the form has no such field.
         if let Some(access) = Access::of(request)
             && let Some(library) = Library::of(&access).await?
@@ -93,14 +101,19 @@ impl Resource for Albums {
         Ok(album(id).await?.map(|album| {
             let cover = album.cover_id.map(|id| id.to_string()).unwrap_or_default();
 
-            Values::from([("name".to_owned(), album.name), ("cover".to_owned(), cover)])
+            Values::from([
+                ("name".to_owned(), album.name),
+                ("on_site".to_owned(), u8::from(album.on_site).to_string()),
+                ("cover".to_owned(), cover),
+            ])
         }))
     }
 
     async fn create(&self, _: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
         let album = create!(Album {
             name: values["name"].clone(),
-            cover_id: values.get("cover").and_then(|id| i64::spelled(id))
+            cover_id: values.get("cover").and_then(|id| i64::spelled(id)),
+            on_site: values["on_site"] == "1"
         })
         .await?;
 
@@ -118,7 +131,8 @@ impl Resource for Albums {
         };
         update!(album {
             name: values["name"].clone(),
-            cover_id: cover
+            cover_id: cover,
+            on_site: values["on_site"] == "1"
         })
         .await?;
 
@@ -138,10 +152,15 @@ async fn held(id: Option<&str>) -> laravel::Result<Option<i64>> {
     Ok(album(id.unwrap_or_default()).await?.and_then(|album| album.cover_id))
 }
 
-/// The covers' addresses for a page of the site, all in one go. The ids of files that are gone are left out.
-pub async fn addresses(albums: &[Album]) -> laravel::Result<BTreeMap<i64, String>> {
-    let ids: Vec<i64> = albums.iter().filter_map(|album| album.cover_id).collect();
-    let files = otwdesign_media::attachments(&ids).await?;
+/// `GET /albums/{id}`: an album that is on the site, with its cover.
+async fn show(Params(id): Params<i64>) -> laravel::Result<View> {
+    let on_site = Album::query().filter(Album::id.eq(id)).filter(Album::on_site.eq(true));
+    let Some(album) = on_site.first().await? else {
+        laravel::abort!(404);
+    };
+    // The cover's id is the album's, and never one that a request brings.
+    let covers = Library::for_visitors(album.cover_id.as_slice()).await?;
+    let cover = album.cover_id.and_then(|id| covers.get(&id));
 
-    Ok(files.into_iter().map(|(id, file)| (id, file.url)).collect())
+    Ok(view("covers::album", data! { name => album.name, cover }))
 }

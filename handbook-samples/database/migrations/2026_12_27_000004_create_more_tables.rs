@@ -20,6 +20,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("name").length(80);
             table.big_integer("cover_id").nullable();
+            table.boolean("on_site").default(false);
         })
         .await?;
     tx.schema()
