@@ -20,6 +20,7 @@ pub mod papers;
 pub mod printers;
 pub mod repairs;
 pub mod reports;
+pub mod sharing;
 pub mod shelves;
 pub mod signature;
 pub mod watchword;
@@ -63,6 +64,7 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         papers::register::<U>(app);
         printers::register(app);
         repairs::register(app);
+        sharing::register(app);
         signature::register::<U>(app);
         watchword::register(app);
         weather::register(app);
