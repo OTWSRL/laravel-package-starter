@@ -1,21 +1,26 @@
 //! A list whose form stands beside it, for records of one or two short fields.
 
+use std::marker::PhantomData;
+
 use laravel::container::Registrar;
 use laravel::db;
 use laravel::model::{create, model, update};
 use laravel::prelude::*;
+use laravel::task;
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
-    Action, BulkAction, Column, Field, IntegerKey, Invalid, ListQuery, Listing, Notice, RegistersAdmin, Resource, Row,
-    Values,
+    Action, AdminUser, BulkAction, Column, Field, IntegerKey, Invalid, ListQuery, Listing, Notice, RegistersAdmin,
+    Resource, Row, Values,
 };
+
+use crate::{TAKES, access};
 
 pub(crate) const MANAGE: &str = "manage_shelves";
 
-pub(crate) fn register(app: &mut Registrar) {
+pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
     let admin = app.admin();
     admin.capability(MANAGE, "Manage shelves").roles([EDITOR]);
-    admin.resource(Shelves).under("books").order(2);
+    admin.resource(Shelves::<U>(PhantomData)).under("books").order(2);
 }
 
 #[model(table = "shelves")]
@@ -25,9 +30,9 @@ pub(crate) struct Shelf {
     pub(crate) parent_id: Option<i64>,
 }
 
-struct Shelves;
+struct Shelves<U>(PhantomData<fn() -> U>);
 
-impl Resource for Shelves {
+impl<U: AdminUser> Resource for Shelves<U> {
     fn slug(&self) -> &str {
         "shelves"
     }
@@ -153,18 +158,43 @@ impl Resource for Shelves {
         ]
     }
 
-    async fn bulk(&self, _: &Request, _: &str, ids: &[String]) -> laravel::Result<Notice> {
+    async fn bulk(&self, request: &Request, _: &str, ids: &[String]) -> laravel::Result<Notice> {
+        let access = access(request)?;
         let ids: Vec<i64> = ids.iter().filter_map(|id| i64::spelled(id)).collect();
-        db::transaction(async |_| {
-            db::table("book_shelf")
-                .filter(db::col("shelf_id").is_in(ids.clone()))
-                .delete()
-                .await?;
-            Shelf::query().filter(Shelf::id.is_in(ids)).delete().await
+        // A task of its own goes to its end when the browser has left meanwhile.
+        let deleted = task::spawn(async move {
+            let made = access.made_within(TAKES, async |_| {
+                // Hold the shelves first, always in the same order. Somebody else may have one, and then this waits.
+                let held = Shelf::query().filter(Shelf::id.is_in(ids)).lock_for_update();
+                let held = held.order_by(Shelf::id.asc()).get().await?;
+                // Then ask who this is now. Meanwhile somebody may have taken the role away.
+                if !access.now::<U>().await?.can(MANAGE).await? {
+                    laravel::abort!(403);
+                }
+
+                deleted(held.iter().map(|shelf| shelf.id).collect()).await
+            });
+            made.await?.said(|_, _| ())
         })
-        .await
-        .map(|deleted| Notice::success(format!("Shelves deleted: {deleted}.")))
+        .await??;
+
+        Ok(Notice::success(format!("Shelves deleted: {deleted}.")))
     }
+}
+
+/// Deletes shelves for a command. Nobody is signed in there, so nobody's role is asked for.
+pub async fn take_down(ids: Vec<i64>) -> laravel::Result<u64> {
+    db::transaction(async |_| deleted(ids).await).await
+}
+
+/// Takes the books off these shelves and deletes the shelves. Call it inside a transaction: both happen, or neither.
+async fn deleted(ids: Vec<i64>) -> laravel::Result<u64> {
+    db::table("book_shelf")
+        .filter(db::col("shelf_id").is_in(ids.clone()))
+        .delete()
+        .await?;
+
+    Shelf::query().filter(Shelf::id.is_in(ids)).delete().await
 }
 
 /// Whether another shelf than `own` has this name.

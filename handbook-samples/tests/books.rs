@@ -147,5 +147,15 @@ async fn a_shelf_is_added_beside_its_list_and_has_a_name_of_its_own(app: Applica
     assert_eq!(browser.told("/admin/shelves").await, "Shelves deleted: 1.");
     assert_eq!(db::table("shelves").count().await?, 0);
 
+    // A command takes a shelf down, and the book that stood on it stays.
+    put_up(&app, &mut browser, "Hall").await.assert_redirect();
+    let shelf = the_only("shelves").await?;
+    let on_it = [("title", "Bread"), ("author", "Ada"), ("shelves", &shelf.to_string())];
+    browser.saves(&format!("{LIST}/new"), &on_it).await.assert_redirect();
+    assert_eq!(db::table("book_shelf").count().await?, 1);
+    assert_eq!(handbook_samples::shelves::take_down(vec![shelf]).await?, 1);
+    assert_eq!(db::table("book_shelf").count().await?, 0);
+    assert_eq!(titles(&mut browser, LIST).await, ["Bread"]);
+
     Ok(())
 }

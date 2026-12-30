@@ -5,7 +5,8 @@ use std::marker::PhantomData;
 
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
-use otwdesign_admin::AdminUser;
+use laravel::prelude::Request;
+use otwdesign_admin::{Access, AdminUser};
 
 pub mod books;
 pub mod covers;
@@ -23,6 +24,18 @@ pub mod wishes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
+/// How long a change may take, in seconds, the wait for what others hold included.
+const TAKES: u16 = 5;
+
+/// What the person may do, as the admin read it when the request arrived.
+fn access(request: &Request) -> laravel::Result<Access> {
+    let Some(access) = Access::of(request) else {
+        laravel::abort!(403);
+    };
+
+    Ok(access)
+}
+
 /// Every sample in one provider.
 pub struct Samples<U>(PhantomData<fn() -> U>);
 
@@ -35,7 +48,7 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
     fn register(&self, app: &mut Registrar) {
         app.migrations().add(migrations());
         reports::register::<U>(app);
-        shelves::register(app);
+        shelves::register::<U>(app);
         books::register::<U>(app);
         covers::register(app);
         lending::register(app);

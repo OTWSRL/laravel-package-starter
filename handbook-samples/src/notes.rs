@@ -16,11 +16,11 @@ use otwdesign_admin::{
     Which, filter_html, kept_as_stored, stored_as_written,
 };
 
+use crate::{TAKES, access};
+
 const EDIT: &str = "edit_notes";
 /// How many earlier versions of a note are kept.
 const KEPT: u64 = 25;
-/// How long a change may take, in seconds, the wait for what others hold included.
-const TAKES: u16 = 5;
 
 pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
     app.events().listen_at_dispatch(goes_with::<U>).listen(goes_with::<U>);
@@ -158,13 +158,7 @@ impl<U: AdminUser> Resource for Notes<U> {
     }
 
     async fn create(&self, request: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
-        let (access, sent) = (access(request)?, Sent::read(request, values)?);
-        // A task of its own goes to its end when the browser has left meanwhile.
-        let id = task::spawn(async move {
-            let made = access.made_within(TAKES, async |tx| added(tx, &sent).await).await?;
-            made.said(|_, _| ())
-        })
-        .await??;
+        let id = add::<U>(access(request)?, Sent::read(request, values).await?).await?;
 
         Ok(Ok(id.to_string()))
     }
@@ -178,11 +172,11 @@ impl<U: AdminUser> Resource for Notes<U> {
         let Some(id) = i64::spelled(id) else {
             return Ok(None);
         };
-        let (access, sent) = (access(request)?, Sent::read(request, values)?);
+        let (access, sent) = (access(request)?, Sent::read(request, values).await?);
 
         task::spawn(async move {
-            let made = access.made_within(TAKES, async |tx| saved(tx, id, &sent).await).await?;
-            made.said(|_, _| ())
+            let made = access.made_within(TAKES, async |tx| saved::<U>(tx, &access, id, &sent).await);
+            made.await?.said(|_, _| ())
         })
         .await?
     }
@@ -204,26 +198,34 @@ struct Sent {
     by: Option<i64>,
     /// Whether the text came back as the record held it, so that no filter looked at it.
     untouched: bool,
+    /// Whether they may write any HTML, so that no filter looks at theirs.
+    any_html: bool,
 }
 
 impl Sent {
-    fn read(request: &Request, values: &Values) -> laravel::Result<Self> {
+    async fn read(request: &Request, values: &Values) -> laravel::Result<Self> {
+        let access = access(request)?;
+
         Ok(Self {
             title: values["title"].clone(),
             body: values["body"].clone(),
             public: values.get("public").is_some_and(|value| value == "1"),
-            by: i64::spelled(access(request)?.user_id()),
+            by: i64::spelled(access.user_id()),
             untouched: kept_as_stored(request, "body"),
+            any_html: access.writes_any_html().await?,
         })
     }
 }
 
-fn access(request: &Request) -> laravel::Result<Access> {
-    let Some(access) = Access::of(request) else {
+/// Refuses what somebody sent who may no longer write it, going by what they may do `now`. Every change asks this once it
+/// holds its rows: it may have waited, and meanwhile somebody may have taken the role away.
+async fn allowed(now: &Access, sent: &Sent) -> laravel::Result<()> {
+    // A text that no filter looked at came in by a right, and that may be gone as well.
+    if !now.can(EDIT).await? || (sent.any_html && !now.writes_any_html().await?) {
         laravel::abort!(403);
-    };
+    }
 
-    Ok(access)
+    Ok(())
 }
 
 /// Keeps a note that another program wrote. Nobody has filtered its text, so it is done here.
@@ -234,9 +236,24 @@ pub async fn import(title: String, html: &str) -> laravel::Result<i64> {
         public: false,
         by: None,
         untouched: false,
+        any_html: false,
     };
 
     db::transaction(async |tx| added(tx, &sent).await).await
+}
+
+/// Adds what somebody wrote.
+async fn add<U: AdminUser>(access: Access, sent: Sent) -> laravel::Result<i64> {
+    // A task of its own goes to its end when the browser has left meanwhile.
+    task::spawn(async move {
+        let made = access.made_within(TAKES, async |tx| {
+            allowed(&access.now::<U>().await?, &sent).await?;
+
+            added(tx, &sent).await
+        });
+        made.await?.said(|_, _| ())
+    })
+    .await?
 }
 
 async fn added(tx: &mut Transaction<'_>, sent: &Sent) -> laravel::Result<i64> {
@@ -256,11 +273,17 @@ async fn added(tx: &mut Transaction<'_>, sent: &Sent) -> laravel::Result<i64> {
     Ok(note.id)
 }
 
-async fn saved(tx: &mut Transaction<'_>, id: i64, sent: &Sent) -> laravel::Result<Option<Result<(), Invalid>>> {
+async fn saved<U: AdminUser>(
+    tx: &mut Transaction<'_>,
+    access: &Access,
+    id: i64,
+    sent: &Sent,
+) -> laravel::Result<Option<Result<(), Invalid>>> {
     let held = Note::query().filter(Note::id.eq(id)).lock_for_update();
     let Some(mut note) = held.first().await? else {
         return Ok(None);
     };
+    allowed(&access.now::<U>().await?, sent).await?;
     let changed = note.body != sent.body;
     if changed && sent.untouched {
         // Somebody changed the text while this save waited. Nobody has filtered the text that it brings back.
@@ -383,15 +406,10 @@ impl<U: AdminUser> History for Notes<U> {
         id: Option<&str>,
         values: &Values,
     ) -> laravel::Result<Option<Result<Autosaved, Invalid>>> {
-        let (access, sent) = (access(request)?, Sent::read(request, values)?);
+        let (access, sent) = (access(request)?, Sent::read(request, values).await?);
         let Some(id) = id else {
             // A new note becomes a draft. `values` has no word of "Show it on the site", so nobody sees it.
-            let id = task::spawn(async move {
-                let made = access.made_within(TAKES, async |tx| added(tx, &sent).await).await?;
-                made.said(|_, _| ())
-            })
-            .await??;
-            return Ok(Some(Ok(Autosaved::added(id))));
+            return Ok(Some(Ok(Autosaved::added(add::<U>(access, sent).await?))));
         };
         let Some(id) = i64::spelled(id) else {
             return Ok(None);
@@ -400,9 +418,7 @@ impl<U: AdminUser> History for Notes<U> {
         task::spawn(async move {
             let made = access
                 .made_held_within::<U, _>(TAKES, async |tx, now| {
-                    if !now.can(EDIT).await? {
-                        laravel::abort!(403);
-                    }
+                    allowed(&now, &sent).await?;
 
                     beside(tx, id, &sent).await
                 })

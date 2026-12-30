@@ -6,6 +6,7 @@ use laravel::container::Registrar;
 use laravel::db;
 use laravel::model::{create, model, update};
 use laravel::prelude::*;
+use laravel::task;
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
     Action, AdminUser, Column, Field, Filter, IntegerKey, Invalid, ListQuery, Listing, RegistersAdmin, Resource, Row,
@@ -13,6 +14,7 @@ use otwdesign_admin::{
 };
 
 use crate::shelves::Shelf;
+use crate::{TAKES, access};
 
 const EDIT: &str = "edit_books";
 
@@ -165,33 +167,47 @@ impl<U: AdminUser> Resource for Books<U> {
         ])))
     }
 
-    async fn create(&self, _: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
+    async fn create(&self, request: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
         let typed = match Typed::read(values) {
             Ok(typed) => typed,
             Err(invalid) => return Ok(Err(invalid)),
         };
-        let shelves = numbers(&values["shelves"]);
-        let book = db::transaction(async |_| {
-            let book = create!(Book {
-                title: values["title"].clone(),
-                author: values["author"].clone(),
-                year: typed.year,
-                format: values["format"].clone(),
-                address: typed.address,
-                tags: values["tags"].clone(),
-                owner_id: i64::spelled(&values["owner"])
-            })
-            .await?;
-            put_on(book.id, shelves).await?;
+        let (access, values) = (access(request)?, values.clone());
 
-            Ok::<_, laravel::Error>(book)
+        // A task of its own goes to its end when the browser has left meanwhile.
+        let id = task::spawn(async move {
+            let added = access.made_within(TAKES, async |_| {
+                // There is no row to hold yet. But this may have waited for its turn, so ask who it is now.
+                if !access.now::<U>().await?.can(EDIT).await? {
+                    laravel::abort!(403);
+                }
+                let book = create!(Book {
+                    title: values["title"].clone(),
+                    author: values["author"].clone(),
+                    year: typed.year,
+                    format: values["format"].clone(),
+                    address: typed.address,
+                    tags: values["tags"].clone(),
+                    owner_id: i64::spelled(&values["owner"])
+                })
+                .await?;
+                put_on(book.id, numbers(&values["shelves"])).await?;
+
+                Ok(book.id)
+            });
+            added.await?.said(|_, _| ())
         })
-        .await?;
+        .await??;
 
-        Ok(Ok(book.id.to_string()))
+        Ok(Ok(id.to_string()))
     }
 
-    async fn update(&self, _: &Request, id: &str, values: &Values) -> laravel::Result<Option<Result<(), Invalid>>> {
+    async fn update(
+        &self,
+        request: &Request,
+        id: &str,
+        values: &Values,
+    ) -> laravel::Result<Option<Result<(), Invalid>>> {
         let Some(id) = i64::spelled(id) else {
             return Ok(None);
         };
@@ -199,28 +215,37 @@ impl<U: AdminUser> Resource for Books<U> {
             Ok(typed) => typed,
             Err(invalid) => return Ok(Some(Err(invalid))),
         };
-        let shelves = numbers(&values["shelves"]);
-        db::transaction(async |_| {
-            let held = Book::query().filter(Book::id.eq(id)).lock_for_update();
-            let Some(mut book) = held.first().await? else {
-                return Ok(None);
-            };
-            update!(book {
-                title: values["title"].clone(),
-                author: values["author"].clone(),
-                year: typed.year,
-                format: values["format"].clone(),
-                // A field that didn't show has no entry in `values`, and typing "file" again finds the address.
-                address: typed.address.or(book.address.clone()),
-                tags: values["tags"].clone(),
-                owner_id: i64::spelled(&values["owner"])
-            })
-            .await?;
-            put_on(id, shelves).await?;
+        let (access, values) = (access(request)?, values.clone());
 
-            Ok(Some(Ok(())))
+        task::spawn(async move {
+            let saved = access.made_within(TAKES, async |_| {
+                // Hold the book first. Somebody else may have it, and then this waits.
+                let held = Book::query().filter(Book::id.eq(id)).lock_for_update();
+                let Some(mut book) = held.first().await? else {
+                    return Ok(None);
+                };
+                // Then ask who this is now. Meanwhile somebody may have taken the role away.
+                if !access.now::<U>().await?.can(EDIT).await? {
+                    laravel::abort!(403);
+                }
+                update!(book {
+                    title: values["title"].clone(),
+                    author: values["author"].clone(),
+                    year: typed.year,
+                    format: values["format"].clone(),
+                    // A field that didn't show has no entry in `values`, and typing "file" again finds the address.
+                    address: typed.address.or(book.address.clone()),
+                    tags: values["tags"].clone(),
+                    owner_id: i64::spelled(&values["owner"])
+                })
+                .await?;
+                put_on(id, numbers(&values["shelves"])).await?;
+
+                Ok(Some(Ok(())))
+            });
+            saved.await?.said(|_, _| ())
         })
-        .await
+        .await?
     }
 }
 
