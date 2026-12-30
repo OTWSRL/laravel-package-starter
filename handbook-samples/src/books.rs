@@ -117,8 +117,8 @@ impl<U: AdminUser> Resource for Books<U> {
         Ok(vec![
             Field::text("title", "Title").required().max(120),
             Field::text("author", "Author").required().max(120),
-            Field::text("year", "Year")
-                .max(4)
+            Field::number("year", "Year")
+                .between(1, 9999)
                 .help("Leave it empty when nobody knows."),
             Field::select("format", "Format", [("paper", "On paper"), ("file", "A file")])
                 .required()
@@ -173,10 +173,6 @@ impl<U: AdminUser> Resource for Books<U> {
     }
 
     async fn create(&self, request: &Request, values: &Values) -> laravel::Result<Result<String, Invalid>> {
-        let typed = match Typed::read(values) {
-            Ok(typed) => typed,
-            Err(invalid) => return Ok(Err(invalid)),
-        };
         let boxes = Boxes::of(request);
         let (access, values) = (access(request)?, values.clone());
 
@@ -190,9 +186,9 @@ impl<U: AdminUser> Resource for Books<U> {
                 let book = create!(Book {
                     title: values["title"].clone(),
                     author: values["author"].clone(),
-                    year: typed.year,
+                    year: year(&values),
                     format: values["format"].clone(),
-                    address: typed.address,
+                    address: values.get("address").cloned(),
                     tags: values["tags"].clone(),
                     owner_id: i64::spelled(&values["owner"])
                 })
@@ -218,10 +214,6 @@ impl<U: AdminUser> Resource for Books<U> {
         let Some(id) = i64::spelled(id) else {
             return Ok(None);
         };
-        let typed = match Typed::read(values) {
-            Ok(typed) => typed,
-            Err(invalid) => return Ok(Some(Err(invalid))),
-        };
         let boxes = Boxes::of(request);
         let (access, values) = (access(request)?, values.clone());
 
@@ -239,10 +231,10 @@ impl<U: AdminUser> Resource for Books<U> {
                 update!(book {
                     title: values["title"].clone(),
                     author: values["author"].clone(),
-                    year: typed.year,
+                    year: year(&values),
                     format: values["format"].clone(),
                     // A field that didn't show has no entry in `values`, and typing "file" again finds the address.
-                    address: typed.address.or(book.address.clone()),
+                    address: values.get("address").cloned().or(book.address.clone()),
                     tags: values["tags"].clone(),
                     owner_id: i64::spelled(&values["owner"])
                 })
@@ -297,28 +289,9 @@ impl<U: AdminUser> Resource for Books<U> {
     }
 }
 
-/// What the form's own rules can't judge.
-struct Typed {
-    year: i32,
-    address: Option<String>,
-}
-
-impl Typed {
-    fn read(values: &Values) -> Result<Self, Invalid> {
-        let year = match values["year"].as_str() {
-            "" => 0,
-            year => year
-                .parse()
-                .ok()
-                .filter(|year| (1..=9999).contains(year))
-                .ok_or_else(|| Invalid::field("year", "A year is a number, such as 1984."))?,
-        };
-
-        Ok(Self {
-            year,
-            address: values.get("address").cloned(),
-        })
-    }
+/// The admin has judged it: digits from 1 to 9999, or empty. 0 is a book whose year nobody knows.
+fn year(values: &Values) -> i32 {
+    values["year"].parse().unwrap_or(0)
 }
 
 /// One page of the books. It takes the question with it, because it may go on after its request has ended.

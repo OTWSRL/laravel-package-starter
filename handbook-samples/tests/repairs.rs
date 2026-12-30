@@ -41,10 +41,10 @@ async fn what_stands_in_the_box_is_kept_with_the_book(app: Application) -> larav
     let list = browser.page(LIST).await["props"]["rows"].to_string();
     assert!(list.contains("The spine"), "{list}");
 
-    // What the book itself says is wrong: neither is saved.
+    // Another field of the form is wrong: neither is saved.
     let wrong = broken("The cover", false);
     let saved = browser.saves(&form, &[("year", "last"), (BOX, &wrong)]).await;
-    assert!(refused(saved).contains("A year is a number"));
+    assert!(refused(saved).contains("Enter a whole number for Year"));
     assert_eq!(damage().await?.as_deref(), Some("The spine"));
 
     Ok(())

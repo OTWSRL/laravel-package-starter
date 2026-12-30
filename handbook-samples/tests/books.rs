@@ -104,7 +104,11 @@ async fn a_form_judges_what_only_the_package_knows(app: Application) -> laravel:
     let book = |more: &[(&'static str, &'static str)]| [&[("title", "Bread"), ("author", "Ada")], more].concat();
 
     for (sent, says) in [
-        (book(&[("year", "last")]), "A year is a number, such as 1984."),
+        (
+            book(&[("year", "last")]),
+            "Enter a whole number for Year, in the digits 0 to 9.",
+        ),
+        (book(&[("year", "10000")]), "Year can't be more than 9999."),
         // It shows when the format is a file, and is asked for then.
         (
             book(&[("format", "file"), ("address", "")]),
