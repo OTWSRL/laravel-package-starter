@@ -7,7 +7,7 @@ use handbook_samples::lending::lend;
 use laravel::db;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
-use otwdesign_admin::capability::{EDITOR, SUBSCRIBER};
+use otwdesign_admin::capability::{AUTHOR, EDITOR, SUBSCRIBER};
 use spatie_permission::HasRoles;
 
 const PAGE: &str = "late-books";
@@ -103,7 +103,7 @@ async fn only_whoever_lends_books_sees_the_page(app: Application) -> laravel::Re
     Ok(())
 }
 
-/// The role goes while the press waits for the loan.
+/// The role goes while the press waits for the loan. An author still enters the admin, and may lend no book.
 #[laravel::test]
 async fn whoever_lost_the_role_meanwhile_takes_nothing_back() -> laravel::Result<()> {
     let own = own("handbook_samples_late").await?;
@@ -113,10 +113,19 @@ async fn whoever_lost_the_role_meanwhile_takes_nothing_back() -> laravel::Result
             let loan = lent("Emma").await?;
             let mut browser = Browser::of(&own.app, &eve).await;
             let page = browser.card(PAGE).await;
-            while_it_waits("loans", loan, async || eve.remove_role(EDITOR).await.map(drop), async {
-                let pressed = browser.presses(&page, "back", &[("loan", &loan.to_string())]).await;
-                pressed.assert_forbidden();
-            })
+            while_it_waits(
+                "loans",
+                loan,
+                async || {
+                    eve.remove_role(EDITOR).await?;
+
+                    eve.assign_role(AUTHOR).await.map(drop)
+                },
+                async {
+                    let pressed = browser.presses(&page, "back", &[("loan", &loan.to_string())]).await;
+                    pressed.assert_forbidden();
+                },
+            )
             .await?;
             assert!(!is_back(loan).await?);
 
