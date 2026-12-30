@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use laravel::http::Method;
 use laravel::http::client::{self, Attachment, response};
 use laravel::mail::{self, Message};
 use laravel::testing::prelude::*;
@@ -75,6 +76,43 @@ async fn the_newest_posts_have_their_pictures_and_drafts_are_nowhere(app: Applic
         .assert_ok()
         .assert_see_html("<p>Come in</p>");
     app.get("/latest/not-yet").await.assert_not_found();
+
+    Ok(())
+}
+
+/// "Discourage search engines" of Posts and Pages: the header is on the pages of the `web` group by itself, and on one in no
+/// group by its own line. The sitemap isn't there.
+#[laravel::test(app = create)]
+async fn search_engines_are_told_on_every_page_and_find_no_sitemap(app: Application) -> laravel::Result<()> {
+    const SAID: &str = "x-robots-tag";
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
+    let mut browser = Browser::of(&app, &ada).await;
+    let post = [
+        ("status", "publish"),
+        ("title", "Tea & <cake>"),
+        ("body", "<p>Come in</p>"),
+    ];
+    assert!(browser.saves("/admin/posts/new", &post).await.problems().is_empty());
+    for page in ["/latest", "/latest/tea-cake", "/titles"] {
+        app.get(page).await.assert_ok().assert_header_missing(SAID);
+    }
+    let sitemap = app.get("/latest.txt").await.assert_ok().text();
+    assert_eq!(sitemap, "https://example.test/latest/tea-cake\n");
+
+    let saved = browser
+        .saves("/admin/settings/reading", &[("discourage_search_engines", "1")])
+        .await;
+    assert!(saved.problems().is_empty());
+    for page in ["/latest", "/latest/tea-cake", "/titles"] {
+        app.get(page).await.assert_ok().assert_header(SAID, "noindex, nofollow");
+        // As `curl -I` asks.
+        app.request(Method::HEAD, page)
+            .await
+            .assert_ok()
+            .assert_header(SAID, "noindex, nofollow");
+    }
+    app.get("/titles").await.assert_see_html("Tea &amp; &lt;cake&gt;");
+    app.get("/latest.txt").await.assert_not_found();
 
     Ok(())
 }

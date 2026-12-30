@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use handbook_samples::printers::Printer;
+use handbook_samples::watchword;
 use laravel::db;
-use laravel::hash;
 use laravel::http::client::Attachment;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
@@ -45,12 +45,7 @@ async fn a_person_keeps_a_signature_on_their_own_profile(app: Application) -> la
 }
 
 async fn sets_a_watchword(person: &User, word: &str) -> laravel::Result<()> {
-    let word = hash::make(word).await?;
-    db::table("watchwords")
-        .insert(db::values! { person: person.id.to_string(), word: word.as_str() })
-        .await?;
-
-    Ok(())
+    watchword::set(&person.id.to_string(), word).await
 }
 
 fn types(app: &Application, word: &str) -> TestRequest {
@@ -90,6 +85,42 @@ async fn a_session_from_before_the_watchword_changes_nothing_without_it(app: App
     browser.send(import()).await.assert_redirect_to("/admin/login/code");
     browser.send(types(&app, "sesame")).await;
     browser.send(import()).await.assert_redirect_to("/admin/reports");
+
+    Ok(())
+}
+
+/// Another word is set while a session is open that typed the one before. It is asked for the new one before it changes
+/// anything, and at a page within a quarter of an hour.
+#[laravel::test(app = create)]
+async fn a_session_that_typed_an_old_watchword_is_asked_for_the_new_one(app: Application) -> laravel::Result<()> {
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
+    sets_a_watchword(&ada, "sesame").await?;
+    let mut browser = Browser::of(&app, &ada).await;
+    browser.send(types(&app, "sesame")).await;
+    let new = [("name", "Desk"), ("host", "10.0.0.7")];
+    browser.saves("/admin/printers/new", &new).await.assert_redirect();
+
+    sets_a_watchword(&ada, "alohomora").await?;
+    browser.get("/admin/books").await.assert_ok();
+    let import = app
+        .post("/admin/reports/import")
+        .header("sec-fetch-site", "same-origin")
+        .attach("books", Attachment::from_data("one\ntwo\n", "books.csv"));
+    browser.send(import).await.assert_redirect_to("/admin/login/code");
+    browser.send(types(&app, "sesame")).await;
+    browser
+        .get("/admin/books")
+        .await
+        .assert_redirect_to("/admin/login/code");
+    browser.send(types(&app, "alohomora")).await;
+    browser.get("/admin/books").await.assert_ok();
+
+    sets_a_watchword(&ada, "sesame").await?;
+    app.travel(16.minutes());
+    browser
+        .get("/admin/books")
+        .await
+        .assert_redirect_to("/admin/login/code");
 
     Ok(())
 }

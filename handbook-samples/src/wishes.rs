@@ -34,10 +34,9 @@ async fn form() -> laravel::Result<View> {
 
 /// How many wishes wait, as they were counted within the last minute.
 async fn how_many() -> laravel::Result<u64> {
-    cache::remember("wishes.waiting", 1.minutes(), async || {
-        db::table("wishes").count().await
-    })
-    .await
+    // The database's name in it: a site may have one for each customer, and all of them share this cache.
+    let key = format!("wishes.waiting:{}", db::manager().default_connection_name());
+    cache::remember(&key, 1.minutes(), async || db::table("wishes").count().await).await
 }
 
 #[laravel::input]
@@ -83,10 +82,19 @@ async fn thank(address: &str) -> laravel::Result<()> {
 
 /// Take away what nobody answered in thirty days.
 #[command("wishes:forget")]
-async fn forget_old_wishes() -> laravel::Result<()> {
-    db::table("wishes")
-        .filter(db::col("sent_at").lt(laravel::now() - (24 * 30).hours()))
-        .delete()
-        .await
-        .map(drop)
+async fn forget_old_wishes(
+    /// The database connection to do it at, where the site has several.
+    #[arg(long)]
+    database: Option<String>,
+) -> laravel::Result<()> {
+    let connection = database.unwrap_or_else(|| db::manager().default_connection_name());
+
+    db::using_connection(connection, async {
+        db::table("wishes")
+            .filter(db::col("sent_at").lt(laravel::now() - (24 * 30).hours()))
+            .delete()
+            .await
+            .map(drop)
+    })
+    .await
 }

@@ -6,8 +6,9 @@ use laravel::http::client;
 use laravel::mail::SentMessage;
 use laravel::prelude::*;
 use laravel::view::View;
+use otwdesign_admin::mail::whole_address;
 use otwdesign_admin::{Field, Library};
-use otwdesign_content::{Kind, find_published, published};
+use otwdesign_content::{DiscourageSearchEngines, Kind, discourages_search_engines, find_published, published};
 use otwdesign_mailer::{Failure, Letter, RegistersMailer, Service, Settings, http};
 use otwdesign_otp::{Channel, Message, RegistersOtp};
 use serde::Serialize;
@@ -25,6 +26,11 @@ impl ServiceProvider for OthersServiceProvider {
         app.routing().web(|route| {
             route.get("/latest", latest);
             route.get("/latest/{slug}", one);
+        });
+        app.routing().routes(|route| {
+            // In no group, so that a proxy may keep it. Nothing but this line puts the header on it.
+            route.get("/titles", titles).middleware(DiscourageSearchEngines);
+            route.get("/latest.txt", sitemap);
         });
         app.otp().channel(Pager);
         app.mailer().service(Pigeons);
@@ -64,6 +70,28 @@ async fn one(Params(slug): Params<String>) -> laravel::Result<View> {
     };
 
     Ok(view("others::post", data! { title => post.title, body => post.body }))
+}
+
+/// `GET /titles`: the titles of the ten newest posts, on a page without a session.
+async fn titles() -> laravel::Result<View> {
+    let posts = published(Kind::Post).limit(10).get().await?;
+    let titles: Vec<String> = posts.into_iter().map(|post| post.title).collect();
+
+    Ok(view("others::titles", data! { titles }))
+}
+
+/// `GET /latest.txt`: a sitemap, one address in each line. There is none while search engines are discouraged.
+async fn sitemap() -> laravel::Result<String> {
+    if discourages_search_engines().await? {
+        laravel::abort!(404);
+    }
+    let mut lines = String::new();
+    for post in published(Kind::Post).limit(100).get().await? {
+        lines.push_str(&whole_address(&route!(one, post.public_slug)?));
+        lines.push('\n');
+    }
+
+    Ok(lines)
 }
 
 /// A channel for sign-in codes: a pager.

@@ -145,6 +145,38 @@ async fn remind(console: &mut Console) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Deletes the loans of books that came back a year ago.
+#[derive(Debug, Queueable)]
+pub struct Tidy {
+    /// Which database they are in. A worker doesn't know at which one the job was asked for.
+    connection: String,
+}
+
+impl Tidy {
+    /// For the database that this runs at.
+    pub fn here() -> Self {
+        Self {
+            connection: db::manager().default_connection_name(),
+        }
+    }
+}
+
+#[laravel::queue::job(name = "lending.tidy", tries = 3, backoff = 1.minutes())]
+impl Tidy {
+    async fn handle(self) -> laravel::Result<()> {
+        db::using_connection(self.connection, async {
+            let old = laravel::now().timestamp() - (24 * 365).hours();
+
+            db::table("loans")
+                .filter(db::col("back_at").lt(old))
+                .delete()
+                .await
+                .map(drop)
+        })
+        .await
+    }
+}
+
 /// Takes a book back, and leaves a line in the log that says whether the database kept it.
 pub async fn take_back(book: i64) -> laravel::Result<u64> {
     made_within(5, async |_| {

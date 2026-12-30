@@ -29,6 +29,8 @@ CRATES = re.compile(r'^name = "((?:laravel-rust|otwdesign-laravel-|spatie-larave
 FENCE = re.compile(r"^(```+)(\S*)(.*)$")
 LEFT_OUT = re.compile(r"^\s*(//|#|\{#|<!--|--)\s*…")
 problems: list[str] = []
+# The pages of the text's other sections that the handbook links to. Only their headings count here.
+elsewhere: dict[pathlib.Path, "Page"] = {}
 
 
 def say(page: pathlib.Path, line: int, what: str) -> None:
@@ -180,9 +182,12 @@ def check_prose(page: Page, pages: dict[pathlib.Path, Page], known: set[str]) ->
                 continue
             file, _, anchor = target.partition("#")
             there = page.path if not file else (page.path.parent / file).resolve()
-            if there not in pages:
+            if there not in pages and there not in elsewhere and there.suffix == ".md" and there.is_file():
+                elsewhere[there] = Page(there, there.parent)
+            leads_to = pages.get(there) or elsewhere.get(there)
+            if leads_to is None:
                 say(page.name, number, f"the link {target} leads nowhere")
-            elif anchor and anchor not in pages[there].anchors():
+            elif anchor and anchor not in leads_to.anchors():
                 say(page.name, number, f"the link {target} leads to no heading of that page")
         for code in re.findall(r"`([^`]+)`", line):
             # `Resource::find`, `begin_again(..)`, `ListQuery`: each word of a path has to be somewhere in the code.

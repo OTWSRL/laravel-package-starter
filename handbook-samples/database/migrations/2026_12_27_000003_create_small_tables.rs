@@ -14,6 +14,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         .create("watchwords", |table| {
             table.string("person").length(191).primary();
             table.string("word");
+            table.string("mark").length(32);
         })
         .await?;
     tx.schema()
