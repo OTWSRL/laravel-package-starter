@@ -8,6 +8,7 @@ use laravel::foundation::ServiceProvider;
 use laravel::prelude::Request;
 use otwdesign_admin::{Access, AdminUser};
 
+pub mod at_the_desk;
 pub mod books;
 pub mod covers;
 pub mod late_books;
@@ -55,6 +56,7 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         books::register::<U>(app);
         covers::register(app);
         late_books::register::<U>(app);
+        at_the_desk::register(app);
         lending::register(app);
         listings::register(app);
         notes::register::<U>(app);

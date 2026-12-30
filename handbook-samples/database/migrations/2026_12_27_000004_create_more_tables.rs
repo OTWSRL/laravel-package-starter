@@ -11,6 +11,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("reader").length(190);
             table.timestamp("lent_at");
             table.timestamp("back_at").nullable();
+            // What is out, and since when: the page of late books and the box on the Dashboard ask for it.
+            table.index(["back_at", "lent_at"]);
         })
         .await?;
     tx.schema()

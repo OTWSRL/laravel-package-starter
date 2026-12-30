@@ -11,7 +11,7 @@ use otwdesign_admin::{
     Access, AdminPage, AdminUser, Answer, Asks, Button, Card, IntegerKey, Notice, Press, RegistersAdmin,
 };
 
-const LEND: &str = "lend_books";
+pub(crate) const LEND: &str = "lend_books";
 /// How many books the page shows at once.
 const SHOWN: usize = 50;
 
@@ -104,13 +104,16 @@ struct Late {
     lent_at: Timestamp,
 }
 
+/// A book that was lent before this moment is late.
+pub(crate) fn four_weeks_ago() -> Timestamp {
+    laravel::now().timestamp() - (24 * 28).hours()
+}
+
 /// Those that are out longest, and one more than the page shows.
 async fn late() -> laravel::Result<Vec<Late>> {
-    let four_weeks_ago = laravel::now().timestamp() - (24 * 28).hours();
-
     db::table("loans as l")
         .join("books as b", db::col("b.id").eq(db::col("l.book_id")))
-        .filter(db::col("l.back_at").is_null() & db::col("l.lent_at").lt(four_weeks_ago))
+        .filter(db::col("l.back_at").is_null() & db::col("l.lent_at").lt(four_weeks_ago()))
         .select(("l.id", "b.title", "l.reader", "l.lent_at"))
         .order_by("l.lent_at")
         .order_by("l.id")

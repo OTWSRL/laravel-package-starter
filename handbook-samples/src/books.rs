@@ -16,7 +16,7 @@ use otwdesign_admin::{
 use crate::shelves::Shelf;
 use crate::{TAKES, access};
 
-const EDIT: &str = "edit_books";
+pub(crate) const EDIT: &str = "edit_books";
 
 pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
     let admin = app.admin();
