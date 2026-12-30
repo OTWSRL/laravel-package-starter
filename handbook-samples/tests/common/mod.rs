@@ -27,7 +27,15 @@ pub fn with_samples() -> ApplicationBuilder {
 
 /// A database that one test has to itself, with every sample in it.
 pub async fn own(name: &'static str) -> laravel::Result<Own> {
-    Own::new(name, || samples(site(env!("CARGO_MANIFEST_DIR")))).await
+    own_with(name, |app| app).await
+}
+
+/// The same, with what `has` gives the application.
+pub async fn own_with(
+    name: &'static str,
+    has: impl Fn(ApplicationBuilder) -> ApplicationBuilder,
+) -> laravel::Result<Own> {
+    Own::new(name, || has(samples(site(env!("CARGO_MANIFEST_DIR"))))).await
 }
 
 /// The number of the only row of `table`. No test may take it for 1: a database that a test before this one has used goes

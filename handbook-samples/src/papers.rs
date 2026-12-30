@@ -4,19 +4,21 @@ use laravel::container::Registrar;
 use laravel::http::UploadedFile;
 use laravel::model::{create, model};
 use laravel::prelude::*;
-use laravel::storage;
+use laravel::{storage, task};
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
-    Access, Action, AdminUser, Attachment, Column, IntegerKey, Invalid, ListQuery, Listing, RegistersAdmin, Resource,
-    Row, Uploads,
+    Access, Action, AdminUser, Attachment, BulkAction, Column, IntegerKey, Invalid, ListQuery, Listing, Notice,
+    RegistersAdmin, Resource, Row, Unmade, Uploads,
 };
 use std::marker::PhantomData;
 
-const ADD: &str = "add_papers";
+use crate::{TAKES, access};
+
+const MANAGE: &str = "manage_papers";
 const LARGEST: u64 = 5 * 1024 * 1024;
 
 pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
-    app.admin().capability(ADD, "Add papers").roles([EDITOR]);
+    app.admin().capability(MANAGE, "Manage papers").roles([EDITOR]);
     app.admin().resource(Papers::<U>(PhantomData)).order(47);
 }
 
@@ -40,7 +42,7 @@ impl<U: AdminUser> Resource for Papers<U> {
     }
 
     fn capability(&self, _: Action<'_>) -> &str {
-        ADD
+        MANAGE
     }
 
     fn columns(&self) -> Vec<Column> {
@@ -67,7 +69,7 @@ impl<U: AdminUser> Resource for Papers<U> {
             .await?;
         // Then who is sending, as they are now. The file may have taken minutes to arrive.
         let may = match Access::of(request) {
-            Some(access) => access.now::<U>().await?.can(ADD).await?,
+            Some(access) => access.now::<U>().await?.can(MANAGE).await?,
             None => false,
         };
         if !may {
@@ -83,6 +85,34 @@ impl<U: AdminUser> Resource for Papers<U> {
         let paper = create!(Paper { name: name, path: path }).await?;
 
         row(paper).await.map(Ok)
+    }
+
+    fn bulk_actions(&self) -> Vec<BulkAction> {
+        vec![
+            BulkAction::new("delete", "Delete")
+                .on_row()
+                .confirm("Delete these papers?"),
+        ]
+    }
+
+    /// Each paper is a change of its own, because its file goes right behind it.
+    async fn bulk(&self, request: &Request, _: &str, ids: &[String]) -> laravel::Result<Notice> {
+        let access = access(request)?;
+        let ids: Vec<i64> = ids.iter().filter_map(|id| i64::spelled(id)).collect();
+        let deleted = task::spawn(async move {
+            let mut deleted = 0;
+            for id in ids {
+                match delete::<U>(&access, id).await {
+                    Ok(was_there) => deleted += u32::from(was_there),
+                    Err(error) => return Err(stopped(error, deleted)),
+                }
+            }
+
+            Ok(deleted)
+        })
+        .await??;
+
+        Ok(Notice::success(format!("Papers deleted: {deleted}.")))
     }
 
     async fn attachment(&self, _: &Request, id: &str) -> laravel::Result<Option<Attachment>> {
@@ -121,6 +151,50 @@ impl<U: AdminUser> Resource for Papers<U> {
 
         Ok(Listing { rows, total })
     }
+}
+
+/// Deletes a paper and then its file. Says whether there was one.
+async fn delete<U: AdminUser>(access: &Access, id: i64) -> laravel::Result<bool> {
+    let made = access.tried_within(TAKES, async |_| {
+        let held = Paper::query().filter(Paper::id.eq(id)).lock_for_update();
+        let Some(paper) = held.first().await? else {
+            return Ok(None);
+        };
+        // This may have waited, and somebody may have taken the role away meanwhile.
+        if !access.now::<U>().await?.can(MANAGE).await? {
+            laravel::abort!(403);
+        }
+        Paper::query().filter(Paper::id.eq(id)).delete().await?;
+
+        Ok(Some(paper.path))
+    });
+    // The file goes behind the change, and stays when nobody knows whether the record is gone.
+    let Some(path) = made.await?.said(|_, _| ())? else {
+        return Ok(false);
+    };
+    storage::disk("public")?.delete(&path).await?;
+
+    Ok(true)
+}
+
+/// What the page says when `error` came after so many papers were `deleted`.
+fn stopped(error: laravel::Error, deleted: u32) -> laravel::Error {
+    let Some(why) = Unmade::of(&error) else {
+        return error;
+    };
+    let words = match why {
+        Unmade::NotKnown => format!(
+            "Papers deleted: {deleted}. The database did not say whether one more is gone. Look at the list before you \
+             send it again."
+        ),
+        _ if deleted > 0 => format!("Papers deleted: {deleted}. The others are still there: send it again."),
+        // Nothing was changed, and the page says that by itself.
+        _ => return error,
+    };
+
+    // The page has the words. The log has what ended it as well.
+    why.said(words)
+        .context(format!("Papers: a deletion ended with: {error}"))
 }
 
 async fn row(paper: Paper) -> laravel::Result<Row> {
