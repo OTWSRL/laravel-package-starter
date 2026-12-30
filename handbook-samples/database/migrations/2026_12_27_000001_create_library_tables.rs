@@ -8,7 +8,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         .create("shelves", |table| {
             table.id();
             table.string("name").length(80).unique();
-            table.big_integer("parent_id").nullable();
+            // The index finds what stands inside a shelf that is deleted: without one MySQL holds every shelf meanwhile.
+            table.big_integer("parent_id").nullable().index();
         })
         .await?;
     tx.schema()

@@ -187,8 +187,14 @@ pub async fn take_down(ids: Vec<i64>) -> laravel::Result<u64> {
     db::transaction(async |_| deleted(ids).await).await
 }
 
-/// Takes the books off these shelves and deletes the shelves. Call it inside a transaction: both happen, or neither.
+/// Deletes these shelves and takes the books off them. What stood inside one of them moves to the top. Call it inside a
+/// transaction: all of it happens, or nothing.
 async fn deleted(ids: Vec<i64>) -> laravel::Result<u64> {
+    Shelf::query()
+        .filter(Shelf::parent_id.is_in(ids.clone()))
+        .update()
+        .parent_id(None::<i64>)
+        .await?;
     db::table("book_shelf")
         .filter(db::col("shelf_id").is_in(ids.clone()))
         .delete()

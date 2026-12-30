@@ -33,6 +33,27 @@ async fn put_up<'a>(app: &Application, browser: &'a mut Browser<'_>, name: &str)
     browser.send(app.post("/admin/shelves").form(form)).await
 }
 
+/// Adds a shelf past its list, inside another one or at the top.
+async fn shelf(name: &str, inside: Option<i64>) -> laravel::Result<i64> {
+    db::table("shelves")
+        .insert_get_id(db::values! { name: name, parent_id: inside }, "id")
+        .await
+}
+
+/// The tree of shelves on the form of a new book: the name of each, and how deep it stands.
+async fn tree(browser: &mut Browser<'_>) -> Vec<(String, usize)> {
+    let fields = browser.page(&format!("{LIST}/new")).await["props"]["fields"].clone();
+    let shelves = fields
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|field| field["key"] == "shelves");
+    let choices: Vec<(String, String, usize)> =
+        serde_json::from_value(shelves.expect("a tree of shelves")["options"].clone()).expect("its choices");
+
+    choices.into_iter().map(|(_, name, depth)| (name, depth)).collect()
+}
+
 #[laravel::test(app = create)]
 async fn a_list_is_searched_sorted_and_narrowed(app: Application) -> laravel::Result<()> {
     let eve = account("Eve", EDITOR).await?;
@@ -156,6 +177,40 @@ async fn a_shelf_is_added_beside_its_list_and_has_a_name_of_its_own(app: Applica
     assert_eq!(handbook_samples::shelves::take_down(vec![shelf]).await?, 1);
     assert_eq!(db::table("book_shelf").count().await?, 0);
     assert_eq!(titles(&mut browser, LIST).await, ["Bread"]);
+
+    Ok(())
+}
+
+/// The shelves that stood inside one that is deleted move to the top, where the form of a book has them. What was put on
+/// them stays there.
+#[laravel::test(app = create)]
+async fn a_shelf_inside_a_deleted_one_moves_to_the_top(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    let (kitchen, hall) = (shelf("Kitchen", None).await?, shelf("Hall", None).await?);
+    let bread = shelf("Bread", Some(kitchen)).await?;
+    let maps = shelf("Maps", Some(hall)).await?;
+    for id in [bread, maps] {
+        db::table("book_shelf")
+            .insert(db::values! { book_id: 1, shelf_id: id })
+            .await?;
+    }
+    let at = |name: &str, depth| (name.to_owned(), depth);
+    let whole = [at("Hall", 0), at("Maps", 1), at("Kitchen", 0), at("Bread", 1)];
+    assert_eq!(tree(&mut browser).await, whole);
+
+    browser.bulk("/admin/shelves", "delete", &[kitchen]).await;
+    assert_eq!(browser.told("/admin/shelves").await, "Shelves deleted: 1.");
+    assert_eq!(tree(&mut browser).await, [at("Bread", 0), at("Hall", 0), at("Maps", 1)]);
+    assert_eq!(handbook_samples::shelves::take_down(vec![hall]).await?, 1);
+    assert_eq!(tree(&mut browser).await, [at("Bread", 0), at("Maps", 0)]);
+    assert_eq!(db::table("book_shelf").count().await?, 2);
+
+    // One that is deleted together with what it stands in is gone.
+    let hall = shelf("Hall", None).await?;
+    let coats = shelf("Coats", Some(hall)).await?;
+    assert_eq!(handbook_samples::shelves::take_down(vec![hall, coats]).await?, 2);
+    assert_eq!(tree(&mut browser).await, [at("Bread", 0), at("Maps", 0)]);
 
     Ok(())
 }
