@@ -8,10 +8,9 @@ use laravel::db;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use otwdesign_admin::capability::{EDITOR, SUBSCRIBER};
-use serde_json::json;
 use spatie_permission::HasRoles;
 
-const PAGE: &str = "/admin/late-books";
+const PAGE: &str = "late-books";
 
 fn create() -> Application {
     with_samples().create()
@@ -50,38 +49,37 @@ async fn is_back(loan: i64) -> laravel::Result<bool> {
 
 #[laravel::test(app = create)]
 async fn a_late_book_is_taken_back_once(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let late = lent("Emma").await?;
     app.travel((24 * 29).hours());
     let in_time = lent("Persuasion").await?;
 
     let mut browser = Browser::of(&app, &eve).await;
-    let page = browser.page(PAGE).await["props"].to_string();
+    let page = browser.card(PAGE).await;
+    let shown = page.text();
     assert!(
-        page.contains("Emma") && page.contains("ben@example.test has had it since"),
-        "{page}"
+        shown.contains("Emma") && shown.contains("ben@example.test has had it since"),
+        "{shown}"
     );
-    assert!(!page.contains("Persuasion"), "{page}");
+    assert!(!shown.contains("Persuasion"), "{shown}");
 
-    let press = json!({ "action": "back", "values": { "loan": late.to_string() } });
-    let first = browser.presses(PAGE, press.clone()).await.text();
-    assert!(
-        first.contains("The book is back.") && first.contains("Every book is back in time."),
-        "{first}"
-    );
+    let loan = [("loan", &*late.to_string())];
+    assert!(page.has("back", &loan));
+    let first = browser.presses(&page, "back", &loan).await;
+    assert_eq!(first.notice(), "The book is back.");
+    let left = first.card().expect("the page as it is now").text();
+    assert!(left.contains("Every book is back in time."), "{left}");
     let since = back_at(late).await?;
     // At another time: MySQL and MariaDB don't count a row that is written as it was.
     app.travel(1.minutes());
-    let second = browser.presses(PAGE, press).await.text();
+    let second = browser.presses(&page, "back", &loan).await.notice();
     assert!(second.contains("Somebody else took this book back."), "{second}");
     assert_eq!(back_at(late).await?, since);
     assert!(since.is_some() && !is_back(in_time).await?);
 
-    for made_up in [
-        json!({ "action": "back" }),
-        json!({ "action": "burn", "values": { "loan": "1" } }),
-    ] {
-        browser.presses(PAGE, made_up).await.assert_not_found();
+    for (action, loan) in [("back", ""), ("burn", "1")] {
+        let made_up = browser.presses(&page, action, &[("loan", loan)]).await;
+        made_up.assert_not_found();
     }
 
     Ok(())
@@ -89,14 +87,17 @@ async fn a_late_book_is_taken_back_once(app: Application) -> laravel::Result<()>
 
 #[laravel::test(app = create)]
 async fn only_whoever_lends_books_sees_the_page(app: Application) -> laravel::Result<()> {
-    let sue = account("Sue", SUBSCRIBER).await?;
+    let sue = user_in("Sue", SUBSCRIBER).await?;
     let loan = lent("Emma").await?;
     let mut browser = Browser::of(&app, &sue).await;
-    let menu = browser.page("/admin").await["props"]["admin"]["menu"].to_string();
+    let menu = browser.page("").await["props"]["admin"]["menu"].to_string();
     assert!(!menu.contains("late-books"), "{menu}");
     browser.get(PAGE).await.assert_forbidden();
-    let press = json!({ "action": "back", "values": { "loan": loan.to_string() } });
-    browser.presses(PAGE, press).await.assert_forbidden();
+    // With the page of somebody who is shown it.
+    let eve = user_in("Eve", EDITOR).await?;
+    let page = Browser::of(&app, &eve).await.card(PAGE).await;
+    let pressed = browser.presses(&page, "back", &[("loan", &loan.to_string())]).await;
+    pressed.assert_forbidden();
     assert!(!is_back(loan).await?);
 
     Ok(())
@@ -108,12 +109,13 @@ async fn whoever_lost_the_role_meanwhile_takes_nothing_back() -> laravel::Result
     let own = own("handbook_samples_late").await?;
     own.app
         .scope(async || {
-            let eve = account("Eve", EDITOR).await?;
+            let eve = user_in("Eve", EDITOR).await?;
             let loan = lent("Emma").await?;
             let mut browser = Browser::of(&own.app, &eve).await;
-            let press = json!({ "action": "back", "values": { "loan": loan.to_string() } });
+            let page = browser.card(PAGE).await;
             while_it_waits("loans", loan, async || eve.remove_role(EDITOR).await.map(drop), async {
-                browser.presses(PAGE, press).await.assert_forbidden();
+                let pressed = browser.presses(&page, "back", &[("loan", &loan.to_string())]).await;
+                pressed.assert_forbidden();
             })
             .await?;
             assert!(!is_back(loan).await?);

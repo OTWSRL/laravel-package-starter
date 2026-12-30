@@ -28,7 +28,7 @@ async fn the_site_shows_as_many_as_were_set_the_newest_first() -> laravel::Resul
     let app = builder().with_env("SITE_NOTICES_AT_ONCE", "2").create();
 
     app.scope(async || {
-        let eve = account("Eve", "editor").await?;
+        let eve = user_in("Eve", "editor").await?;
         for title in ["One", "Two", "Three"] {
             record(&eve, title, true).await?;
         }

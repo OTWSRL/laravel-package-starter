@@ -115,9 +115,9 @@ async fn a_code_is_sent_where_mail_reaches_people_and_nowhere_else() -> laravel:
 #[laravel::test(app = create)]
 async fn whoever_manages_users_is_told(app: Application) -> laravel::Result<()> {
     let letters = mail::fake();
-    account("Ada", ADMINISTRATOR).await?;
-    account("Eve", EDITOR).await?;
-    tell_managers::<Account>("Mail goes out by another service now.").await?;
+    user_in("Ada", ADMINISTRATOR).await?;
+    user_in("Eve", EDITOR).await?;
+    tell_managers::<User>("Mail goes out by another service now.").await?;
     letters.assert_queued_times::<Message>(1);
     let queued = letters.queued::<Message>();
     let text = queued[0].text().unwrap_or_default();

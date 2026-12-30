@@ -10,7 +10,7 @@ use otwdesign_admin::capability::{AUTHOR, CONTRIBUTOR, EDITOR};
 use spatie_permission::HasRoles;
 
 /// Makes the account an author. An author enters the admin, and may change nothing of these samples.
-async fn made_an_author(account: &Account) -> laravel::Result<()> {
+async fn made_an_author(account: &User) -> laravel::Result<()> {
     account.remove_role(EDITOR).await?;
     account.assign_role(AUTHOR).await?;
 
@@ -47,7 +47,7 @@ async fn a_change_that_waited_for_a_record_asks_again() -> laravel::Result<()> {
             ("shelves", "delete"),
         ] {
             db::table(table).delete().await?;
-            let editor = account(&format!("{does}-{table}"), EDITOR).await?;
+            let editor = user_in(&format!("{does}-{table}"), EDITOR).await?;
             let id = record(table).await?;
             let mut browser = Browser::of(app, &editor).await;
             let list = format!("/admin/{table}");
@@ -58,7 +58,7 @@ async fn a_change_that_waited_for_a_record_asks_again() -> laravel::Result<()> {
                 let answer = if does == "delete" {
                     browser.bulk(&list, "delete", &[id]).await
                 } else {
-                    browser.sends(&at, &form, &[("title", "Changed")]).await
+                    browser.sends(&form, &[("title", "Changed")]).await
                 };
                 assert_eq!(answer.status(), 403, "{does} {table}");
             })
@@ -85,16 +85,13 @@ async fn a_change_that_waited_for_its_turn_asks_again() -> laravel::Result<()> {
             ("books", [("title", "New"), ("author", "Ada")]),
             ("notes", [("title", "New"), ("body", "<p>Rise</p>")]),
         ] {
-            let editor = account(table, EDITOR).await?;
+            let editor = user_in(table, EDITOR).await?;
             let mut saves = Vec::new();
             for _ in 0..3 {
                 let mut browser = Browser::of(app, &editor).await;
                 let form = browser.form(at).await;
                 saves.push(async move {
-                    browser
-                        .sends(at, &form, &[("title", "Changed")])
-                        .await
-                        .assert_forbidden();
+                    browser.sends(&form, &[("title", "Changed")]).await.assert_forbidden();
                 });
             }
             let mut browser = Browser::of(app, &editor).await;
@@ -105,7 +102,7 @@ async fn a_change_that_waited_for_its_turn_asks_again() -> laravel::Result<()> {
                 let (one, two, three) = (saves.remove(0), saves.remove(0), saves.remove(0));
                 tokio::join!(one, two, three, async {
                     laravel::task::sleep(200.milliseconds()).await;
-                    let answer = browser.sends(new, &form, &typed).await;
+                    let answer = browser.sends(&form, &typed).await;
                     assert_eq!(answer.status(), 403, "{table}");
                 });
             })
@@ -128,7 +125,7 @@ async fn a_text_that_waited_is_not_stored_by_a_right_that_is_gone() -> laravel::
     let own = own("handbook_samples_html").await?;
     let app = &own.app;
     app.scope(async || {
-        let cal = account("Cal", CONTRIBUTOR).await?;
+        let cal = user_in("Cal", CONTRIBUTOR).await?;
         cal.give_permission_to("edit_notes").await?;
         cal.assign_role(EDITOR).await?;
         let id = record("notes").await?;
@@ -138,7 +135,7 @@ async fn a_text_that_waited_is_not_stored_by_a_right_that_is_gone() -> laravel::
 
         while_it_waits("notes", id, async || cal.remove_role(EDITOR).await.map(drop), async {
             let script = [("body", "<p>Rise</p><script>steal()</script>")];
-            browser.sends(&at, &form, &script).await.assert_forbidden();
+            browser.sends(&form, &script).await.assert_forbidden();
         })
         .await?;
         let text: Vec<String> = db::table("notes").pluck("body").await?;

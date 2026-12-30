@@ -12,7 +12,6 @@ async fn cost(browser: &mut Browser<'_>, queries: &Queries, path: &str) -> usize
     queries.take();
     browser.page(path).await;
     let asked = queries.take();
-    // The sign-in page that `page` asks for the script's version runs none.
     println!("{path}\n{asked:#?}");
 
     asked.len() - 2
@@ -20,7 +19,7 @@ async fn cost(browser: &mut Browser<'_>, queries: &Queries, path: &str) -> usize
 
 #[laravel::test(app = common::create)]
 async fn a_page_costs_the_same_however_many_records_and_writers(app: Application) -> laravel::Result<()> {
-    let ada = account("Ada", ADMINISTRATOR).await?;
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
     let id = record(&ada, "First", false).await?;
     let mut browser = Browser::of(&app, &ada).await;
     let queries = Queries::listen();
@@ -34,7 +33,7 @@ async fn a_page_costs_the_same_however_many_records_and_writers(app: Application
         assert_eq!(cost(&mut browser, &queries, SETTINGS).await, 1);
         if few {
             for number in 0..19 {
-                let writer = account(&format!("Writer{number}"), CONTRIBUTOR).await?;
+                let writer = user_in(&format!("Writer{number}"), CONTRIBUTOR).await?;
                 record(&writer, "Another", true).await?;
             }
         }
@@ -53,11 +52,11 @@ async fn a_page_that_isnt_its_own_costs_nothing() -> laravel::Result<()> {
     for app in [without(), create()] {
         costs.push(
             app.scope(async || {
-                let eve = account("Eve", EDITOR).await?;
+                let eve = user_in("Eve", EDITOR).await?;
                 let mut browser = Browser::of(&app, &eve).await;
                 let queries = Queries::listen();
                 let mut asked = Vec::new();
-                for path in ["/admin", "/admin/profile"] {
+                for path in ["", "profile"] {
                     browser.page(path).await;
                     queries.take();
                     browser.page(path).await;

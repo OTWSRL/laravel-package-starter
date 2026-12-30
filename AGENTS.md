@@ -17,7 +17,7 @@ provider. Read this file whole before you change anything.
 | `src/config.rs`, `src/when.rs` | What comes from the environment, and time zones |
 | `database/migrations/` | The tables. A migration that was released is never edited: add another one |
 | `site/` | An example application, for trying it and for the browser tests. It isn't published |
-| `tests/` | The tests: `roles`, `form`, `list`, `tell`, `queries`, `races`, `start`. In `common/`, `browser.rs` signs in and uses the screens, and `own.rs` has two people wait for each other |
+| `tests/` | The tests: `roles`, `form`, `list`, `tell`, `queries`, `races`, `start`. The people and the browser that uses the screens are the admin's: `otwdesign_admin::testing`. In `common/`, `own.rs` has two people wait for each other |
 | `e2e/` | The browser tests |
 
 ## The commands that prove the work

@@ -30,6 +30,8 @@ spatie-laravel-permission = "0.1.7"
 tracing = "0.1.40"
 
 [dev-dependencies]
+# The people, the browser and the site that the tests use.
+otwdesign-laravel-admin = { version = "0.2", features = ["testing"] }
 laravel-links = { path = "first-package" }
 # Two requests at the same moment.
 tokio = { version = "1", features = ["macros", "sync"] }

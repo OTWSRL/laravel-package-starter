@@ -32,8 +32,8 @@ async fn form_of_it() -> laravel::Result<String> {
 
 #[laravel::test(app = create)]
 async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
-    let cal = account("Cal", CONTRIBUTOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
+    let cal = user_in("Cal", CONTRIBUTOR).await?;
     cal.give_permission_to("edit_notes").await?;
     assert!(Access::for_user(&eve).await?.can(UNFILTERED_HTML).await?);
 
@@ -58,11 +58,7 @@ async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Appl
     // Eve takes the script out while Cal has the form open. His save doesn't bring it back.
     let form = by_cal.form(at).await;
     by_eve.saves(at, &[("body", "<p>Rise</p>")]).await.assert_redirect();
-    by_cal
-        .sends(at, &form, &[("title", "White bread")])
-        .await
-        .assert_redirect();
-    let told = by_cal.told(at).await;
+    let told = by_cal.sends(&form, &[("title", "White bread")]).await.notice();
     assert!(told.contains("changed"), "{told}");
     assert_eq!(text().await?, "<p>Rise</p>");
 
@@ -71,7 +67,7 @@ async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Appl
 
 #[laravel::test(app = create)]
 async fn a_change_keeps_what_the_note_said_before(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     let new = [("title", "One"), ("body", "<p>First</p>")];
     browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
@@ -91,7 +87,7 @@ async fn a_change_keeps_what_the_note_said_before(app: Application) -> laravel::
 
 #[laravel::test(app = create)]
 async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     let new = [("title", "A <b> title"), ("body", "<p>First</p>")];
     browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
@@ -119,8 +115,8 @@ async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Applica
 /// What somebody typed and didn't save is kept beside the note, and nobody has it any more once their account is gone.
 #[laravel::test(app = create)]
 async fn what_was_typed_and_not_saved_goes_with_the_account(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
-    let ben = account("Ben", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
+    let ben = user_in("Ben", EDITOR).await?;
     let mut by_eve = Browser::of(&app, &eve).await;
     let mut by_ben = Browser::of(&app, &ben).await;
     let new = [("title", "Bread"), ("body", "<p>Rise</p>")];
@@ -129,7 +125,8 @@ async fn what_was_typed_and_not_saved_goes_with_the_account(app: Application) ->
     let autosave = format!("{LIST}/{}/autosave", the_only("notes").await?);
     let typed = json!({ "values": { "title": "Rye bread", "body": "<p>Rise</p>" } });
     for browser in [&mut by_eve, &mut by_ben] {
-        browser.presses(&autosave, typed.clone()).await.assert_ok();
+        let kept = browser.send(app.post(&autosave).json(typed.clone())).await;
+        kept.assert_ok();
     }
     assert_eq!(note().await?.title, "Bread");
     let whose = async || -> laravel::Result<Vec<i64>> {
@@ -149,16 +146,16 @@ async fn nothing_is_kept_for_somebody_who_is_being_deleted() -> laravel::Result<
     let own = own("handbook_samples_deleted").await?;
     let app = &own.app;
     app.scope(async || {
-        let eve = account("Eve", EDITOR).await?;
+        let eve = user_in("Eve", EDITOR).await?;
         let mut browser = Browser::of(app, &eve).await;
         let new = [("title", "Bread"), ("body", "<p>Rise</p>")];
         browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
 
         let autosave = format!("{LIST}/{}/autosave", the_only("notes").await?);
 
-        while_it_waits("accounts", eve.id, async || eve.delete().await.map(drop), async {
+        while_it_waits("users", eve.id, async || eve.delete().await.map(drop), async {
             let typed = json!({ "values": { "title": "Rye bread", "body": "<p>Rise</p>" } });
-            let answer = browser.presses(&autosave, typed).await;
+            let answer = browser.send(own.app.post(&autosave).json(typed)).await;
             answer.assert_forbidden();
         })
         .await?;
@@ -185,8 +182,8 @@ async fn a_script_that_was_taken_out_meanwhile_stays_out() -> laravel::Result<()
     let own = own("handbook_samples_notes").await?;
     let app = &own.app;
     app.scope(async || {
-        let eve = account("Eve", EDITOR).await?;
-        let cal = account("Cal", CONTRIBUTOR).await?;
+        let eve = user_in("Eve", EDITOR).await?;
+        let cal = user_in("Cal", CONTRIBUTOR).await?;
         cal.give_permission_to("edit_notes").await?;
         let new = [("title", "Bread"), ("body", "<p>Rise</p><script>steal()</script>")];
         let mut by_eve = Browser::of(app, &eve).await;
@@ -207,10 +204,7 @@ async fn a_script_that_was_taken_out_meanwhile_stays_out() -> laravel::Result<()
                     .map(drop)
             },
             async {
-                by_cal
-                    .sends(&at, &form, &[("title", "White bread")])
-                    .await
-                    .assert_redirect();
+                by_cal.sends(&form, &[("title", "White bread")]).await.assert_redirect();
             },
         )
         .await?;

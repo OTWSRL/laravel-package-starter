@@ -29,5 +29,5 @@ for at in "postgres postgres 54931" "mysql root 33931" "mariadb root 33932"; do
     set -- $at
     printf '\n== The handbook'"'"'s samples on %s\n' "$1"
     ask "$1" "CREATE DATABASE handbook_samples"
-    HANDBOOK_TEST_DATABASE_URL="$1://$2@127.0.0.1:$3/handbook_samples" cargo test --locked
+    ADMIN_TEST_DATABASE_URL="$1://$2@127.0.0.1:$3/handbook_samples" cargo test --locked
 done

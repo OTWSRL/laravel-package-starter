@@ -28,10 +28,10 @@ async fn lent(title: &str) -> laravel::Result<i64> {
 
 /// What the box says to `person`, or `None` where they have no such box. The page names the boxes and the address that
 /// answers for all of them, one line of JSON for each.
-async fn lending(app: &Application, person: &Account) -> Option<String> {
+async fn lending(app: &Application, person: &User) -> Option<String> {
     // Signed in anew: a session doesn't last as many weeks as a book is lent for.
     let mut browser = Browser::of(app, person).await;
-    let boxes = browser.page("/admin").await["props"]["boxes"].clone();
+    let boxes = browser.page("").await["props"]["boxes"].clone();
     let is_named = boxes["boxes"].to_string().contains("\"lending\"");
     let answer = match boxes["at"].as_str() {
         Some(at) => browser.get(at).await.text(),
@@ -45,7 +45,7 @@ async fn lending(app: &Application, person: &Account) -> Option<String> {
 
 #[laravel::test(app = create)]
 async fn the_box_says_what_is_lent_and_what_is_late(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let none = lending(&app, &eve).await.expect("the box");
     assert!(none.contains("Every book is here."), "{none}");
 
@@ -76,7 +76,7 @@ async fn the_box_says_what_is_lent_and_what_is_late(app: Application) -> laravel
 #[laravel::test(app = create)]
 async fn whoever_lends_and_edits_no_books_gets_no_link_to_one(app: Application) -> laravel::Result<()> {
     lent("Emma").await?;
-    let ben = account("Ben", SUBSCRIBER).await?;
+    let ben = user_in("Ben", SUBSCRIBER).await?;
     assert_eq!(lending(&app, &ben).await, None);
 
     ben.give_permission_to("lend_books").await?;
@@ -92,7 +92,7 @@ async fn the_box_asks_the_database_three_times(app: Application) -> laravel::Res
     for number in 0..7 {
         lent(&format!("Book {number}")).await?;
     }
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let queries = Queries::listen();
     let shown = lending(&app, &eve).await.expect("the box");
     let asked = queries.take();

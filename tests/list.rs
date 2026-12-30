@@ -9,19 +9,12 @@ use serde_json::Value;
 
 /// The titles the list at `path` shows, from top to bottom.
 async fn titles(browser: &mut Browser<'_>, path: &str) -> Vec<String> {
-    let page = browser.page(path).await;
-
-    page["props"]["rows"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .map(|row| row["cells"]["title"].as_str().unwrap_or_default().to_owned())
-        .collect()
+    browser.list(path).await.column("title")
 }
 
 #[laravel::test(app = common::create)]
 async fn views_search_and_order(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     for (title, showing) in [("Beta", false), ("alpha 100%", true), ("Gamma", true)] {
         record(&eve, title, showing).await?;
     }
@@ -62,7 +55,7 @@ async fn views_search_and_order(app: Application) -> laravel::Result<()> {
 
 #[laravel::test(app = common::create)]
 async fn a_row_offers_what_its_reader_may_do_with_it(app: Application) -> laravel::Result<()> {
-    let (cal, eve) = (account("Cal", CONTRIBUTOR).await?, account("Eve", EDITOR).await?);
+    let (cal, eve) = (user_in("Cal", CONTRIBUTOR).await?, user_in("Eve", EDITOR).await?);
     record(&cal, "Cal's", false).await?;
     record(&eve, "Eve's", true).await?;
     let row = |page: &Value, at: usize| {
@@ -101,7 +94,7 @@ async fn a_row_offers_what_its_reader_may_do_with_it(app: Application) -> larave
 
 #[laravel::test(app = common::create)]
 async fn an_editor_shows_takes_down_and_deletes_several(app: Application) -> laravel::Result<()> {
-    let (cal, eve) = (account("Cal", CONTRIBUTOR).await?, account("Eve", EDITOR).await?);
+    let (cal, eve) = (user_in("Cal", CONTRIBUTOR).await?, user_in("Eve", EDITOR).await?);
     let ids = [record(&cal, "One", false).await?, record(&cal, "Two", false).await?];
     let left = record(&eve, "Three", false).await?;
     let mut browser = Browser::of(&app, &eve).await;
@@ -111,8 +104,7 @@ async fn an_editor_shows_takes_down_and_deletes_several(app: Application) -> lar
         ("hide", "2 site notices taken down.", 0),
         ("delete", "2 site notices deleted.", 0),
     ] {
-        browser.bulk(LIST, action, &ids).await.assert_redirect();
-        assert_eq!(browser.told(LIST).await, said);
+        assert_eq!(browser.bulk(LIST, action, &ids).await.notice(), said);
         assert_eq!(stored().await?.iter().filter(|record| record.showing).count(), shown);
     }
     let kept: Vec<i64> = stored().await?.iter().map(|record| record.id).collect();

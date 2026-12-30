@@ -25,7 +25,7 @@ async fn a_wish_is_kept_as_text_and_a_long_one_is_refused(app: Application) -> l
     assert_eq!(title.unwrap_or_default(), "<b>Emma</b>");
     let long = "a".repeat(121);
     let sent = app.post("/wishes").form([("title", long.as_str()), ("why", "")]).await;
-    assert!(refused(&sent).contains("title"), "{}", refused(&sent));
+    sent.assert_invalid(&["title"]);
     assert_eq!(waiting().await?, 1);
 
     Ok(())

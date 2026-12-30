@@ -50,6 +50,6 @@ for at in "postgres 54931" "mysql 33931" "mariadb 33932"; do
     ask "$server" "CREATE DATABASE site_notices_tests"
     user=root
     [ "$server" = postgres ] && user=postgres
-    SITE_NOTICES_TEST_DATABASE_URL="$server://$user@127.0.0.1:${at#* }/site_notices_tests" \
+    ADMIN_TEST_DATABASE_URL="$server://$user@127.0.0.1:${at#* }/site_notices_tests" \
         cargo test --locked -p laravel-site-notices "$@"
 done

@@ -12,7 +12,7 @@ set -eu
 # A shell that sets this would send `cd` to another folder of the same name.
 unset CDPATH
 # Nothing a shell exported under this name plays a part.
-unset SITE_NOTICES_TEST_DATABASE_URL
+unset ADMIN_TEST_DATABASE_URL
 cd "$(dirname "$0")"
 quick=
 case "${1:-}" in

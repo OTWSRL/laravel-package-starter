@@ -15,10 +15,10 @@ fn create() -> Application {
         .with_env("APP_KEY", "base64:MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
         .with_env("QUEUE_CONNECTION", "sync")
         .with_providers(|providers| {
-            providers.add(otwdesign_content::service_provider::<Account>());
-            providers.add(otwdesign_media::service_provider::<Account>());
-            providers.add(otwdesign_otp::service_provider::<Account>());
-            providers.add(otwdesign_mailer::service_provider::<Account>());
+            providers.add(otwdesign_content::service_provider::<User>());
+            providers.add(otwdesign_media::service_provider::<User>());
+            providers.add(otwdesign_otp::service_provider::<User>());
+            providers.add(otwdesign_mailer::service_provider::<User>());
             providers.add(handbook_samples::others::service_provider());
         })
         .create()
@@ -30,7 +30,7 @@ const DOT: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x4
 #[laravel::test(app = create)]
 async fn the_newest_posts_have_their_pictures_and_drafts_are_nowhere(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("public")?;
-    let ada = account("Ada", ADMINISTRATOR).await?;
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
     let mut browser = Browser::of(&app, &ada).await;
     let request = app
         .post("/admin/media/upload")
@@ -45,9 +45,15 @@ async fn the_newest_posts_have_their_pictures_and_drafts_are_nowhere(app: Applic
         ("body", "<p>Come in</p>"),
     ];
     let with_picture = [&written[..], &[("featured_media", &picture)]].concat();
-    assert_eq!(refused(browser.saves("/admin/posts/new", &with_picture).await), "");
+    assert!(
+        browser
+            .saves("/admin/posts/new", &with_picture)
+            .await
+            .problems()
+            .is_empty()
+    );
     let draft = [("status", "draft"), ("title", "Not yet"), ("body", "<p>Wait</p>")];
-    assert_eq!(refused(browser.saves("/admin/posts/new", &draft).await), "");
+    assert!(browser.saves("/admin/posts/new", &draft).await.problems().is_empty());
 
     let kept: Option<i64> = db::table("content_entries").value("featured_media").await?;
     assert!(kept.is_some());
@@ -76,15 +82,15 @@ async fn the_newest_posts_have_their_pictures_and_drafts_are_nowhere(app: Applic
 #[laravel::test(app = create)]
 async fn a_code_goes_to_a_pager(app: Application) -> laravel::Result<()> {
     let http = client::fake();
-    let ada = account("Ada", ADMINISTRATOR).await?;
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
     let mut browser = Browser::of(&app, &ada).await;
-    let send = "/admin/profile/sections/two_step/send";
-    let wrong = json!({ "values": { "way": "pager", "pager": "12" } });
-    let answer = browser.presses(send, wrong).await.text();
+    let card = browser.card_of("profile", "two_step").await;
+    let wrong = [("way", "pager"), ("pager", "12")];
+    let answer = browser.presses(&card, "send", &wrong).await.problem("pager");
     assert!(answer.contains("seven digits"), "{answer}");
     http.assert_sent_count(0);
-    let right = json!({ "values": { "way": "pager", "pager": "555-01 23" } });
-    browser.presses(send, right).await.assert_ok();
+    let right = [("way", "pager"), ("pager", "555-01 23")];
+    browser.presses(&card, "send", &right).await.assert_ok();
     http.assert_sent(|request| {
         let sent: Value = request.json().unwrap_or_default();
 
@@ -97,7 +103,7 @@ async fn a_code_goes_to_a_pager(app: Application) -> laravel::Result<()> {
 #[laravel::test(app = create)]
 async fn the_sites_mail_goes_by_pigeon(app: Application) -> laravel::Result<()> {
     let http = client::fake().with("pigeons.example/*", response().json(json!({ "bird": "Bertha" })));
-    let ada = account("Ada", ADMINISTRATOR).await?;
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
     let mut browser = Browser::of(&app, &ada).await;
     let new = app.post("/admin/email-connections").form(vec![
         ("password", "\"correct-horse-battery\""),
@@ -107,7 +113,7 @@ async fn the_sites_mail_goes_by_pigeon(app: Application) -> laravel::Result<()> 
         ("values[pigeons_whistle]", "\"two short\""),
     ]);
     let answer = browser.send(new).await;
-    assert_eq!(refused(answer), "");
+    assert!(answer.problems().is_empty());
     let id: Option<i64> = db::table("mailer_connections").value("id").await?;
     db::table("mailer_settings").update(db::values! { main_id: id }).await?;
     mail::to("ben@example.test")

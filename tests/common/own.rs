@@ -17,13 +17,11 @@ pub struct Own {
 }
 
 impl Own {
-    /// The database `name`, beside the one at `url` that the tests run on. `build` makes the application for an address.
-    pub async fn new(
-        name: &'static str,
-        url: &str,
-        build: impl Fn(&str) -> ApplicationBuilder,
-    ) -> laravel::Result<Self> {
-        let there = build(url).create();
+    /// The database `name`, beside the one that the tests run on: see `site` in the admin's tools for tests. `build` makes the
+    /// application.
+    pub async fn new(name: &'static str, build: impl Fn() -> ApplicationBuilder) -> laravel::Result<Self> {
+        let there = build().create();
+        let url = std::env::var("ADMIN_TEST_DATABASE_URL").unwrap_or_else(|_| "sqlite::memory:".to_owned());
         let on_a_server = !url.starts_with("sqlite:");
         let url = if on_a_server {
             let (server, _) = url.rsplit_once('/').expect("the address names a database");
@@ -39,7 +37,10 @@ impl Own {
 
             format!("sqlite://{}?mode=rwc", file.display())
         };
-        let app = build(&url).with_env("APP_ENV", "staging").create();
+        let app = build()
+            .with_env("DATABASE_URL", &url)
+            .with_env("APP_ENV", "staging")
+            .create();
         app.command("migrate --force").await.assert_exit_code(0);
 
         Ok(Self {

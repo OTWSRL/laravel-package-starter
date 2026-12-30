@@ -23,7 +23,9 @@ serde = { version = "1", features = ["derive"] }
 tracing = "0.1.40"
 
 [dev-dependencies]
-# Every database, so that the same tests run on each: `SITE_NOTICES_TEST_DATABASE_URL` picks one.
+# The people, the browser and the site that the tests use.
+otwdesign-laravel-admin = { version = "0.2", features = ["testing"] }
+# Every database, so that the same tests run on each: `ADMIN_TEST_DATABASE_URL` picks one.
 laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = [
     "inertia",
     "minijinja",

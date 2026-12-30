@@ -4,7 +4,6 @@ mod common;
 
 use common::*;
 use laravel::db;
-use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use otwdesign_admin::capability::{EDITOR, SUBSCRIBER};
 use serde_json::json;
@@ -27,10 +26,8 @@ async fn titles(browser: &mut Browser<'_>, path: &str) -> Vec<String> {
 }
 
 /// Adds a shelf with the form beside the list.
-async fn put_up<'a>(app: &Application, browser: &'a mut Browser<'_>, name: &str) -> &'a TestResponse {
-    let form = vec![("values[name]", name), ("values[parent]", "")];
-
-    browser.send(app.post("/admin/shelves").form(form)).await
+async fn put_up(browser: &mut Browser<'_>, name: &str) -> Reply {
+    browser.saves("shelves/new", &[("name", name)]).await
 }
 
 /// Adds a shelf past its list, inside another one or at the top.
@@ -56,9 +53,9 @@ async fn tree(browser: &mut Browser<'_>) -> Vec<(String, usize)> {
 
 #[laravel::test(app = create)]
 async fn a_list_is_searched_sorted_and_narrowed(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
-    put_up(&app, &mut browser, "Kitchen").await.assert_redirect();
+    put_up(&mut browser, "Kitchen").await.assert_redirect();
     let shelf = the_only("shelves").await?;
     let its_number = shelf.to_string();
     let on_it = [
@@ -98,27 +95,32 @@ async fn a_list_is_searched_sorted_and_narrowed(app: Application) -> laravel::Re
 
 #[laravel::test(app = create)]
 async fn a_form_judges_what_only_the_package_knows(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     let new = format!("{LIST}/new");
     let book = |more: &[(&'static str, &'static str)]| [&[("title", "Bread"), ("author", "Ada")], more].concat();
 
-    for (sent, says) in [
+    for (sent, field, says) in [
         (
             book(&[("year", "last")]),
+            "year",
             "Enter a whole number for Year, in the digits 0 to 9.",
         ),
-        (book(&[("year", "10000")]), "Year can't be more than 9999."),
+        (book(&[("year", "10000")]), "year", "Year can't be more than 9999."),
         // It shows when the format is a file, and is asked for then.
         (
             book(&[("format", "file"), ("address", "")]),
+            "address",
             "Address of the file is required.",
         ),
-        (book(&[("owner", "99")]), "Choose one of the options for Belongs to."),
-        (book(&[("shelves", "99")]), "Shelves"),
+        (
+            book(&[("owner", "99")]),
+            "owner",
+            "Choose one of the options for Belongs to.",
+        ),
+        (book(&[("shelves", "99")]), "shelves", "Shelves"),
     ] {
-        let answer = browser.saves(&new, &sent).await;
-        let said = refused(answer);
+        let said = browser.saves(&new, &sent).await.problem(field);
         assert!(said.contains(says), "{sent:?}: {said}");
     }
     let owner = eve.id.to_string();
@@ -130,12 +132,12 @@ async fn a_form_judges_what_only_the_package_knows(app: Application) -> laravel:
     ];
     browser.saves(&new, &good).await.assert_redirect();
     let form = format!("{LIST}/{}/edit", the_only("books").await?);
-    let form = browser.page(&form).await["props"]["values"].clone();
-    assert_eq!(form["tags"], "rye, oven");
-    assert_eq!(form["owner"], owner);
+    let form = browser.form(&form).await;
+    assert_eq!(form.value("tags"), "rye, oven");
+    assert_eq!(form.value("owner"), owner);
     let names = browser.get("/admin/book-tags?lookup=tags&s=ry").await;
     assert_eq!(names.json(), json!([["rye", 1]]));
-    let sue = account("Sue", SUBSCRIBER).await?;
+    let sue = user_in("Sue", SUBSCRIBER).await?;
     let mut hers = Browser::of(&app, &sue).await;
     hers.get("/admin/book-tags?lookup=tags&s=ry").await.assert_forbidden();
 
@@ -144,8 +146,8 @@ async fn a_form_judges_what_only_the_package_knows(app: Application) -> laravel:
 
 #[laravel::test(app = create)]
 async fn a_lookup_asks_the_database_for_what_was_typed(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
-    account("Bob", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
+    user_in("Bob", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
 
     let found = browser.page(&format!("{LIST}/new?lookup=owner&s=bo")).await["props"]["fields"].to_string();
@@ -156,24 +158,23 @@ async fn a_lookup_asks_the_database_for_what_was_typed(app: Application) -> lara
 
 #[laravel::test(app = create)]
 async fn a_shelf_is_added_beside_its_list_and_has_a_name_of_its_own(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     browser
         .get("/admin/shelves/new")
         .await
         .assert_redirect_to("/admin/shelves");
-    put_up(&app, &mut browser, "Kitchen").await.assert_redirect();
-    let again = put_up(&app, &mut browser, "Kitchen").await;
-    assert!(refused(again).contains("There is a shelf with this name already."));
+    put_up(&mut browser, "Kitchen").await.assert_redirect();
+    let again = put_up(&mut browser, "Kitchen").await;
+    assert_eq!(again.problem("name"), "There is a shelf with this name already.");
 
-    browser
-        .bulk("/admin/shelves", "delete", &[the_only("shelves").await?])
-        .await;
-    assert_eq!(browser.told("/admin/shelves").await, "Shelves deleted: 1.");
+    let shelf = the_only("shelves").await?;
+    let said = browser.bulk("shelves", "delete", &[shelf]).await;
+    assert_eq!(said.notice(), "Shelves deleted: 1.");
     assert_eq!(db::table("shelves").count().await?, 0);
 
     // A command takes a shelf down, and the book that stood on it stays.
-    put_up(&app, &mut browser, "Hall").await.assert_redirect();
+    put_up(&mut browser, "Hall").await.assert_redirect();
     let shelf = the_only("shelves").await?;
     let on_it = [("title", "Bread"), ("author", "Ada"), ("shelves", &shelf.to_string())];
     browser.saves(&format!("{LIST}/new"), &on_it).await.assert_redirect();
@@ -189,7 +190,7 @@ async fn a_shelf_is_added_beside_its_list_and_has_a_name_of_its_own(app: Applica
 /// them stays there.
 #[laravel::test(app = create)]
 async fn a_shelf_inside_a_deleted_one_moves_to_the_top(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     let (kitchen, hall) = (shelf("Kitchen", None).await?, shelf("Hall", None).await?);
     let bread = shelf("Bread", Some(kitchen)).await?;
@@ -203,8 +204,8 @@ async fn a_shelf_inside_a_deleted_one_moves_to_the_top(app: Application) -> lara
     let whole = [at("Hall", 0), at("Maps", 1), at("Kitchen", 0), at("Bread", 1)];
     assert_eq!(tree(&mut browser).await, whole);
 
-    browser.bulk("/admin/shelves", "delete", &[kitchen]).await;
-    assert_eq!(browser.told("/admin/shelves").await, "Shelves deleted: 1.");
+    let said = browser.bulk("shelves", "delete", &[kitchen]).await;
+    assert_eq!(said.notice(), "Shelves deleted: 1.");
     assert_eq!(tree(&mut browser).await, [at("Bread", 0), at("Hall", 0), at("Maps", 1)]);
     assert_eq!(handbook_samples::shelves::take_down(vec![hall]).await?, 1);
     assert_eq!(tree(&mut browser).await, [at("Bread", 0), at("Maps", 0)]);
@@ -222,14 +223,14 @@ async fn a_shelf_inside_a_deleted_one_moves_to_the_top(app: Application) -> lara
 /// It would be in no tree: the tree begins at the top.
 #[laravel::test(app = create)]
 async fn a_shelf_does_not_stand_inside_itself(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     let hall = shelf("Hall", None).await?;
     let at = format!("/admin/shelves/{hall}/edit");
     let itself = hall.to_string();
     let fields = [("name", "Hall"), ("parent", itself.as_str())];
-    let said = refused(browser.saves(&at, &fields).await);
-    assert!(said.contains("A shelf can't stand inside itself."), "{said}");
+    let said = browser.saves(&at, &fields).await;
+    assert_eq!(said.problem("parent"), "A shelf can't stand inside itself.");
     assert_eq!(tree(&mut browser).await, [("Hall".to_owned(), 0)]);
 
     Ok(())
@@ -238,7 +239,7 @@ async fn a_shelf_does_not_stand_inside_itself(app: Application) -> laravel::Resu
 /// The tree has the shelves at the top and those right inside them, and none that stands deeper.
 #[laravel::test(app = create)]
 async fn a_shelf_with_others_inside_stays_at_the_top(app: Application) -> laravel::Result<()> {
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     let (kitchen, hall) = (shelf("Kitchen", None).await?, shelf("Hall", None).await?);
     let bread = shelf("Bread", Some(kitchen)).await?;
@@ -247,14 +248,14 @@ async fn a_shelf_with_others_inside_stays_at_the_top(app: Application) -> larave
     let (in_hall, in_bread) = (hall.to_string(), bread.to_string());
 
     let fields = [("name", "Kitchen"), ("parent", in_hall.as_str())];
-    let said = refused(browser.saves(&of_kitchen, &fields).await);
-    assert!(
-        said.contains("There are shelves inside this one, so it can only stand at the top."),
-        "{said}"
+    let said = browser.saves(&of_kitchen, &fields).await;
+    assert_eq!(
+        said.problem("parent"),
+        "There are shelves inside this one, so it can only stand at the top."
     );
     // One that stands inside another isn't offered.
     let fields = [("name", "Hall"), ("parent", in_bread.as_str())];
-    let said = refused(browser.saves(&of_hall, &fields).await);
+    let said = browser.saves(&of_hall, &fields).await.problem("parent");
     assert!(said.contains("Stands in"), "{said}");
     assert_eq!(tree(&mut browser).await, whole);
 

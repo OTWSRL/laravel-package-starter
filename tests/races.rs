@@ -15,7 +15,7 @@ async fn a_text_nobody_looked_at_is_never_shown() -> laravel::Result<()> {
     let own = own("site_notices_shown").await?;
     let app = &own.app;
     app.scope(async || {
-        let cal = account("Cal", CONTRIBUTOR).await?;
+        let cal = user_in("Cal", CONTRIBUTOR).await?;
         let id = record(&cal, "Looked at", false).await?;
         let mut browser = Browser::of(app, &cal).await;
         let form = browser.form(&form_of(id)).await;
@@ -32,7 +32,7 @@ async fn a_text_nobody_looked_at_is_never_shown() -> laravel::Result<()> {
             },
             async {
                 browser
-                    .sends(&form_of(id), &form, &[("title", "Never looked at")])
+                    .sends(&form, &[("title", "Never looked at")])
                     .await
                     .assert_forbidden();
             },
@@ -55,7 +55,7 @@ async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
     let app = &own.app;
     app.scope(async || {
         for name in ["Ticks", "Saves"] {
-            let editor = account(name, EDITOR).await?;
+            let editor = user_in(name, EDITOR).await?;
             let id = record(&editor, name, false).await?;
             let mut browser = Browser::of(app, &editor).await;
             let form = browser.form(&form_of(id)).await;
@@ -68,7 +68,7 @@ async fn a_role_that_is_gone_by_then_changes_nothing() -> laravel::Result<()> {
                     let answer = if name == "Ticks" {
                         browser.bulk(LIST, "show", &[id]).await
                     } else {
-                        browser.sends(&form_of(id), &form, &[("title", "Changed")]).await
+                        browser.sends(&form, &[("title", "Changed")]).await
                     };
                     answer.assert_forbidden();
                 },
@@ -97,7 +97,7 @@ async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()
     let app = &own.app;
     app.scope(async || {
         for name in ["Ticks", "Saves"] {
-            let editor = account(name, EDITOR).await?;
+            let editor = user_in(name, EDITOR).await?;
             let id = record(&editor, name, false).await?;
             let mut browser = Browser::of(app, &editor).await;
             let form = browser.form(&form_of(id)).await.by_hand();
@@ -116,7 +116,7 @@ async fn who_may_no_longer_publish_by_then_shows_nothing() -> laravel::Result<()
                         browser.bulk(LIST, "show", &[id]).await.assert_forbidden();
                     } else {
                         let changes = [("title", "Changed"), ("showing", "1")];
-                        browser.sends(&form_of(id), &form, &changes).await.assert_redirect();
+                        browser.sends(&form, &changes).await.assert_redirect();
                     }
                 },
             )
@@ -143,7 +143,7 @@ async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
     let own = own("site_notices_again").await?;
     let app = &own.app;
     app.scope(async || {
-        let eve = account("Eve", EDITOR).await?;
+        let eve = user_in("Eve", EDITOR).await?;
         let ids = [record(&eve, "One", false).await?, record(&eve, "Two", false).await?];
         let mut browser = Browser::of(app, &eve).await;
 
@@ -162,11 +162,11 @@ async fn a_change_the_database_ended_is_made_again() -> laravel::Result<()> {
                     .map(drop)
             },
             async {
-                browser.bulk(LIST, "show", &ids).await.assert_redirect();
+                let said = browser.bulk(LIST, "show", &ids).await;
+                assert_eq!(said.notice(), "2 site notices on the site now.");
             },
         )
         .await?;
-        assert_eq!(browser.told(LIST).await, "2 site notices on the site now.");
 
         Ok::<_, laravel::Error>(())
     })
@@ -181,25 +181,17 @@ async fn of_two_saves_at_once_one_is_told() -> laravel::Result<()> {
     let own = own("site_notices_saves").await?;
     let app = &own.app;
     app.scope(async || {
-        let mut eve = account("Eve", EDITOR).await?;
+        let mut eve = user_in("Eve", EDITOR).await?;
         update!(eve { name: "Eve" }).await?;
         let id = record(&eve, "First", false).await?;
         for round in 0..10 {
             let (mut one, mut other) = (Browser::of(app, &eve).await, Browser::of(app, &eve).await);
             let (seen, also) = (one.form(&form_of(id)).await, other.form(&form_of(id)).await);
             let (ones, others) = (format!("One {round}"), format!("Other {round}"));
-            let (path, again) = (form_of(id), form_of(id));
             let one_title = [("title", ones.as_str())];
             let other_title = [("title", others.as_str())];
-            tokio::join!(
-                async {
-                    one.sends(&path, &seen, &one_title).await.assert_redirect();
-                },
-                async {
-                    other.sends(&again, &also, &other_title).await.assert_redirect();
-                }
-            );
-            let told = [one.told(LIST).await, other.told(LIST).await];
+            let (one, other) = tokio::join!(one.sends(&seen, &one_title), other.sends(&also, &other_title));
+            let told = [one.notice(), other.notice()];
             let refused = told.iter().filter(|said| said.contains("nothing was saved")).count();
             assert_eq!(refused, 1, "{told:?}");
             let kept = &stored().await?[0].title;
@@ -227,7 +219,7 @@ async fn a_record_written_while_its_writer_is_deleted_is_nobodys() -> laravel::R
     let own = own("site_notices_deleted").await?;
     let app = &own.app;
     app.scope(async || {
-        let cal = account("Cal", CONTRIBUTOR).await?;
+        let cal = user_in("Cal", CONTRIBUTOR).await?;
         record(&cal, "Before", false).await?;
 
         db::transaction(async |_| {

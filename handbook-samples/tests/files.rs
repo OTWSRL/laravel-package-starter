@@ -31,7 +31,7 @@ fn upload(app: &Application, bytes: &[u8], name: &str) -> TestRequest {
 #[laravel::test(app = create)]
 async fn a_paper_is_judged_by_what_it_holds(app: Application) -> laravel::Result<()> {
     let disk = storage::fake("public")?;
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
 
     let refused = browser.send(upload(&app, b"<script>", "notes.pdf")).await;
@@ -56,7 +56,7 @@ async fn a_paper_is_judged_by_what_it_holds(app: Application) -> laravel::Result
 #[laravel::test(app = create)]
 async fn a_cover_is_a_picture_of_the_library(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("public")?;
-    let eve = account("Eve", EDITOR).await?;
+    let eve = user_in("Eve", EDITOR).await?;
     let mut browser = Browser::of(&app, &eve).await;
     browser
         .send(upload(&app, b"%PDF-1.7 words", "notes.pdf"))
@@ -67,7 +67,7 @@ async fn a_cover_is_a_picture_of_the_library(app: Application) -> laravel::Resul
     let new = "/admin/albums/new";
     for cover in [paper.as_str(), "999999", "nonsense"] {
         let answer = browser.saves(new, &[("name", "Summer"), ("cover", cover)]).await;
-        assert!(refused(answer).contains("cover"), "{cover}: {}", refused(answer));
+        assert!(!answer.problem("cover").is_empty(), "{cover}");
     }
     browser.saves(new, &[("name", "Summer")]).await.assert_redirect();
     let album = Album::find(the_only("albums").await?).await?.expect("the album");
@@ -78,7 +78,7 @@ async fn a_cover_is_a_picture_of_the_library(app: Application) -> laravel::Resul
 
 #[laravel::test(app = create)]
 async fn somebody_without_the_library_leaves_the_cover_as_it_is(app: Application) -> laravel::Result<()> {
-    let cal = account("Cal", CONTRIBUTOR).await?;
+    let cal = user_in("Cal", CONTRIBUTOR).await?;
     cal.give_permission_to("edit_albums").await?;
     laravel::db::table("albums")
         .insert(laravel::db::values! { name: "Summer", cover_id: 7 })

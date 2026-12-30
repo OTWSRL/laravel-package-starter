@@ -1,73 +1,41 @@
-//! What the tests share: an application with the admin and this package in it, people with a role each, and a browser.
+//! What the tests share: an application with the admin and this package in it, and what is stored. The people and the browser
+//! are the admin's own tools for tests, `otwdesign_admin::testing`.
 //!
 //! Each test file is a program of its own and uses a part of this.
 #![allow(dead_code)]
 
-pub mod browser;
 pub mod own;
 
 use laravel::db;
 use laravel::foundation::ApplicationBuilder;
-use laravel::model;
 use laravel::testing::prelude::*;
 
-pub use browser::*;
+pub use otwdesign_admin::testing::*;
 pub use own::*;
 
-laravel::db::migrations!(fn migrations = "tests/migrations");
-
 /// The list, in the admin.
-pub const LIST: &str = "/admin/site-notices";
+pub const LIST: &str = "site-notices";
 /// The settings screen.
-pub const SETTINGS: &str = "/admin/settings/site-notices";
+pub const SETTINGS: &str = "settings/site-notices";
 
 // ── The application ─────────────────────────────────────────────────────────────────────────
 
-/// The database the tests run on: SQLite in memory, or the one that `SITE_NOTICES_TEST_DATABASE_URL` names, such as
-/// `postgres://postgres@127.0.0.1:54931/site_notices_tests`. Of that one the framework gives each test a copy of its
-/// own, which it takes away again.
-pub fn database() -> (String, String) {
-    match std::env::var("SITE_NOTICES_TEST_DATABASE_URL") {
-        Ok(url) if !url.is_empty() => {
-            let connection = match url.split("://").next().unwrap_or_default() {
-                "postgresql" => "postgres",
-                scheme => scheme,
-            };
-            (connection.to_owned(), url)
-        }
-        _ => ("sqlite".to_owned(), "sqlite::memory:".to_owned()),
-    }
-}
-
-fn host(url: &str) -> ApplicationBuilder {
-    Application::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_env("DB_CONNECTION", database().0)
-        .with_env("DATABASE_URL", url)
-        .with_env("APP_URL", "https://example.test")
-        .with_migrations(migrations())
-        .with_auth(|auth, _| {
-            auth.session::<model::Users<Account>>();
-        })
-        .with_providers(|providers| {
-            providers.add(otwdesign_admin::service_provider::<Account>());
-        })
-}
-
-fn with_this_package(host: ApplicationBuilder) -> ApplicationBuilder {
-    host.with_providers(|providers| {
-        providers.add(laravel_site_notices::service_provider::<Account>());
+/// The admin with this package. It runs on SQLite in memory, or on the database that `ADMIN_TEST_DATABASE_URL` names: see
+/// `site` in the admin's tools.
+fn host() -> ApplicationBuilder {
+    site(env!("CARGO_MANIFEST_DIR")).with_providers(|providers| {
+        providers.add(laravel_site_notices::service_provider::<User>());
     })
 }
 
 /// The admin and nothing of this package.
 pub fn without() -> Application {
-    host(&database().1).refresh_database().create()
+    site(env!("CARGO_MANIFEST_DIR")).refresh_database().create()
 }
 
 /// The admin with this package, before it is made: for a test that sets something more.
 pub fn builder() -> ApplicationBuilder {
-    with_this_package(host(&database().1)).refresh_database()
+    host().refresh_database()
 }
 
 /// The admin with this package. `#[laravel::test(app = common::create)]` gives it to a test.
@@ -77,7 +45,7 @@ pub fn create() -> Application {
 
 /// A database that one test has to itself, with this package in it.
 pub async fn own(name: &'static str) -> laravel::Result<Own> {
-    Own::new(name, &database().1, |url| with_this_package(host(url))).await
+    Own::new(name, host).await
 }
 
 // ── What is stored ──────────────────────────────────────────────────────────────────────────
@@ -102,7 +70,7 @@ pub async fn stored() -> laravel::Result<Vec<Stored>> {
 }
 
 /// Puts a record in the table, past everything the screens ask.
-pub async fn record(by: &Account, title: &str, showing: bool) -> laravel::Result<i64> {
+pub async fn record(by: &User, title: &str, showing: bool) -> laravel::Result<i64> {
     let now = laravel::now().timestamp();
     db::table("site_notices")
         .insert_get_id(

@@ -12,25 +12,23 @@ use otwdesign_admin::capability::{ADMINISTRATOR, CONTRIBUTOR, EDITOR};
 /// Writes the record `title` as somebody at the form does.
 async fn writes(browser: &mut Browser<'_>, title: &str, more: &[(&str, &str)]) {
     let changes = [&[("title", title), ("message", "In more words.")], more].concat();
-    browser.saves(&format!("{LIST}/new"), &changes).await.assert_redirect();
+    let said = browser.saves(&format!("{LIST}/new"), &changes).await;
+    assert_eq!(said.notice(), "Site notice added.");
 }
 
 #[laravel::test(app = common::create)]
 async fn an_administrator_says_who_is_told(app: Application) -> laravel::Result<()> {
-    let ada = account("Ada", ADMINISTRATOR).await?;
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
     let mut browser = Browser::of(&app, &ada).await;
 
-    let said = refused(browser.saves(SETTINGS, &[("tells", "1")]).await);
-    assert!(said.contains("Send it to is required."), "{said}");
-    let said = refused(browser.saves(SETTINGS, &[("tells", "1"), ("address", "nobody")]).await);
-    assert!(said.contains("address"), "{said}");
+    let refused = browser.saves(SETTINGS, &[("tells", "1")]).await;
+    assert_eq!(refused.problem("address"), "Send it to is required.");
+    let refused = browser.saves(SETTINGS, &[("tells", "1"), ("address", "nobody")]).await;
+    assert!(!refused.problem("address").is_empty());
 
-    browser
-        .saves(SETTINGS, &[("tells", "1"), ("address", "desk@example.test")])
-        .await
-        .assert_redirect();
-    let form = browser.page(SETTINGS).await;
-    assert_eq!(form["props"]["options"]["values"]["address"], "desk@example.test");
+    let named = [("tells", "1"), ("address", "desk@example.test")];
+    assert_eq!(browser.saves(SETTINGS, &named).await.notice(), "Settings saved.");
+    assert_eq!(browser.form(SETTINGS).await.value("address"), "desk@example.test");
 
     Ok(())
 }
@@ -46,7 +44,7 @@ async fn tells(tells: bool, address: &str) -> laravel::Result<()> {
 /// `sync`, the queue of the tests, runs a job at once: so each record has its mail here.
 #[laravel::test(app = common::create)]
 async fn a_record_that_waits_is_told_of_once_somebody_is_named(app: Application) -> laravel::Result<()> {
-    let (cal, eve) = (account("Cal", CONTRIBUTOR).await?, account("Eve", EDITOR).await?);
+    let (cal, eve) = (user_in("Cal", CONTRIBUTOR).await?, user_in("Eve", EDITOR).await?);
     let mail = mail::fake();
     let (mut cal, mut eve) = (Browser::of(&app, &cal).await, Browser::of(&app, &eve).await);
 
@@ -81,7 +79,7 @@ async fn many_records_are_one_job_and_one_mail() -> laravel::Result<()> {
     let app = builder().with_env("QUEUE_CONNECTION", "database").create();
 
     app.scope(async || {
-        let cal = account("Cal", CONTRIBUTOR).await?;
+        let cal = user_in("Cal", CONTRIBUTOR).await?;
         tells(true, "desk@example.test").await?;
         let mail = mail::fake();
         let mut browser = Browser::of(&app, &cal).await;
