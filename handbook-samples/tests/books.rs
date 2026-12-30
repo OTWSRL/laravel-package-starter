@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use laravel::db;
 use laravel::testing::prelude::*;
-use otwdesign_admin::capability::{EDITOR, SUBSCRIBER};
+use otwdesign_admin::capability::{ADMINISTRATOR, EDITOR, SUBSCRIBER};
 use serde_json::json;
 
 const LIST: &str = "/admin/books";
@@ -269,6 +269,25 @@ async fn a_shelf_with_others_inside_stays_at_the_top(app: Application) -> larave
         tree(&mut browser).await,
         [at("Hall", 0), at("Bread", 1), at("Pantry", 0)]
     );
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_books_of_somebody_who_is_deleted_go_to_whoever_is_chosen(app: Application) -> laravel::Result<()> {
+    let ada = user_in("Ada", ADMINISTRATOR).await?;
+    let (ben, eve) = (user_in("Ben", SUBSCRIBER).await?, user_in("Eve", SUBSCRIBER).await?);
+    for (title, owner) in [("Emma", ben.id), ("Ulysses", ben.id), ("Dracula", eve.id)] {
+        let book =
+            db::values! { title: title, author: "Somebody", year: 0, format: "paper", tags: "", owner_id: owner };
+        db::table("books").insert(book).await?;
+    }
+    let mut browser = Browser::of(&app, &ada).await;
+    let asks = browser.card(&format!("users/delete?ids={}", ben.id)).await;
+    assert!(asks.text().contains("2 books"), "{}", asks.text());
+    browser.presses(&asks, "delete", &[("to", &eve.id.to_string())]).await;
+    let owners: Vec<i64> = db::table("books").pluck("owner_id").await?;
+    assert_eq!(owners, [eve.id; 3]);
 
     Ok(())
 }

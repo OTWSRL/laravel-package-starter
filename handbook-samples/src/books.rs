@@ -9,8 +9,9 @@ use laravel::prelude::*;
 use laravel::task;
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
-    Action, AdminUser, Boxes, BulkAction, Column, Field, Filter, IntegerKey, Invalid, ListQuery, Listing, Notice,
-    RegistersAdmin, Resource, Row, Values, View, When, authorize, look_in_turn, searched,
+    Action, AdminUser, Belongings, Boxes, BulkAction, Column, Field, Filter, Given, IntegerKey, Invalid, ListQuery,
+    Listing, Notice, Person, Piece, RegistersAdmin, Resource, Row, Values, View, When, authorize, look_in_turn,
+    searched,
 };
 
 use crate::shelves::Shelf;
@@ -22,6 +23,7 @@ pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
     let admin = app.admin();
     admin.capability(EDIT, "Edit books").roles([EDITOR]);
     admin.resource(Books::<U>(PhantomData)).icon("book").order(40);
+    admin.belongings(Owned);
     admin.routes(|route| {
         route.get("/book-tags", tags);
     });
@@ -292,6 +294,41 @@ impl<U: AdminUser> Resource for Books<U> {
 /// The admin has judged it: digits from 1 to 9999, or empty. 0 is a book whose year nobody knows.
 fn year(values: &Values) -> i32 {
     values["year"].parse().unwrap_or(0)
+}
+
+/// The books that belong to somebody, for the page that asks what becomes of them when that user is deleted.
+struct Owned;
+
+impl Belongings for Owned {
+    fn id(&self) -> &str {
+        "books"
+    }
+
+    async fn of(&self, users: &[String]) -> laravel::Result<Vec<String>> {
+        let users: Vec<i64> = users.iter().filter_map(|id| i64::spelled(id)).collect();
+
+        Ok(match Book::query().filter(Book::owner_id.is_in(users)).count().await? {
+            0 => vec![],
+            1 => vec!["1 book".to_owned()],
+            many => vec![format!("{many} books")],
+        })
+    }
+
+    async fn give(&self, from: &str, to: &Person, piece: &Piece) -> laravel::Result<Given> {
+        let (from, to): (i64, i64) = (from.parse()?, to.id().parse()?);
+        let behind: i64 = piece.behind().unwrap_or("0").parse()?;
+        // The next of theirs in the order of the keys, and then the change by those keys.
+        let ids: Vec<i64> = Book::query()
+            .filter(Book::owner_id.eq(from) & Book::id.gt(behind))
+            .order_by(Book::id.asc())
+            .limit(piece.at_most() as u64)
+            .pluck(Book::id)
+            .await?;
+        let theirs = Book::query().filter(Book::id.is_in(ids.clone()) & Book::owner_id.eq(from));
+        let given = update!(theirs { owner_id: to }).await?;
+
+        Ok(piece.given(given, &ids))
+    }
 }
 
 /// One page of the books. It takes the question with it, because it may go on after its request has ended.
