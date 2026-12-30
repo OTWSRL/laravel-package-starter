@@ -9,8 +9,8 @@ use laravel::prelude::*;
 use laravel::task;
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
-    Action, AdminUser, Column, Field, Filter, IntegerKey, Invalid, ListQuery, Listing, RegistersAdmin, Resource, Row,
-    Values, View, When, authorize, look_in_turn, searched,
+    Action, AdminUser, Boxes, BulkAction, Column, Field, Filter, IntegerKey, Invalid, ListQuery, Listing, Notice,
+    RegistersAdmin, Resource, Row, Values, View, When, authorize, look_in_turn, searched,
 };
 
 use crate::shelves::Shelf;
@@ -102,6 +102,11 @@ impl<U: AdminUser> Resource for Books<U> {
         true
     }
 
+    /// Other packages may have a box on the form. Each change below ends with a line for them.
+    fn extendable(&self) -> bool {
+        true
+    }
+
     async fn fields(&self, request: &Request, id: Option<&str>) -> laravel::Result<Vec<Field>> {
         let book = match id.and_then(i64::spelled) {
             Some(id) => Book::find(id).await?,
@@ -172,6 +177,7 @@ impl<U: AdminUser> Resource for Books<U> {
             Ok(typed) => typed,
             Err(invalid) => return Ok(Err(invalid)),
         };
+        let boxes = Boxes::of(request);
         let (access, values) = (access(request)?, values.clone());
 
         // A task of its own goes to its end when the browser has left meanwhile.
@@ -192,6 +198,7 @@ impl<U: AdminUser> Resource for Books<U> {
                 })
                 .await?;
                 put_on(book.id, numbers(&values["shelves"])).await?;
+                boxes.save(book.id).await?;
 
                 Ok(book.id)
             });
@@ -215,6 +222,7 @@ impl<U: AdminUser> Resource for Books<U> {
             Ok(typed) => typed,
             Err(invalid) => return Ok(Some(Err(invalid))),
         };
+        let boxes = Boxes::of(request);
         let (access, values) = (access(request)?, values.clone());
 
         task::spawn(async move {
@@ -240,12 +248,52 @@ impl<U: AdminUser> Resource for Books<U> {
                 })
                 .await?;
                 put_on(id, numbers(&values["shelves"])).await?;
+                boxes.save(id).await?;
 
                 Ok(Some(Ok(())))
             });
             saved.await?.said(|_, _| ())
         })
         .await?
+    }
+
+    fn bulk_actions(&self) -> Vec<BulkAction> {
+        vec![
+            BulkAction::new("delete", "Delete")
+                .on_row()
+                .confirm("Delete these books?"),
+        ]
+    }
+
+    async fn bulk(&self, request: &Request, _: &str, ids: &[String]) -> laravel::Result<Notice> {
+        let access = access(request)?;
+        let ids: Vec<i64> = ids.iter().filter_map(|id| i64::spelled(id)).collect();
+        let deleted = task::spawn(async move {
+            let made = access.made_within(TAKES, async |_| {
+                // Hold the books first, always in the same order. Whoever saves one at this moment is through by now, or
+                // waits and finds no book.
+                let held = Book::query().filter(Book::id.is_in(ids)).lock_for_update();
+                let held = held.order_by(Book::id.asc()).get().await?;
+                // Then ask who this is now. Meanwhile somebody may have taken the role away.
+                if !access.now::<U>().await?.can(EDIT).await? {
+                    laravel::abort!(403);
+                }
+                let ids: Vec<i64> = held.iter().map(|book| book.id).collect();
+                Boxes::gone("books", &ids).await?;
+                for table in ["book_shelf", "loans"] {
+                    db::table(table)
+                        .filter(db::col("book_id").is_in(ids.clone()))
+                        .delete()
+                        .await?;
+                }
+
+                Book::query().filter(Book::id.is_in(ids)).delete().await
+            });
+            made.await?.said(|_, _| ())
+        })
+        .await??;
+
+        Ok(Notice::success(format!("Books deleted: {deleted}.")))
     }
 }
 

@@ -40,8 +40,14 @@ async fn a_change_that_waited_for_a_record_asks_again() -> laravel::Result<()> {
     let own = own("handbook_samples_row").await?;
     let app = &own.app;
     app.scope(async || {
-        for table in ["books", "notes", "shelves"] {
-            let editor = account(table, EDITOR).await?;
+        for (table, does) in [
+            ("books", "save"),
+            ("books", "delete"),
+            ("notes", "save"),
+            ("shelves", "delete"),
+        ] {
+            db::table(table).delete().await?;
+            let editor = account(&format!("{does}-{table}"), EDITOR).await?;
             let id = record(table).await?;
             let mut browser = Browser::of(app, &editor).await;
             let list = format!("/admin/{table}");
@@ -49,15 +55,15 @@ async fn a_change_that_waited_for_a_record_asks_again() -> laravel::Result<()> {
             let form = browser.form(&at).await;
 
             while_it_waits(table, id, async || made_an_author(&editor).await, async {
-                let answer = if table == "shelves" {
+                let answer = if does == "delete" {
                     browser.bulk(&list, "delete", &[id]).await
                 } else {
                     browser.sends(&at, &form, &[("title", "Changed")]).await
                 };
-                assert_eq!(answer.status(), 403, "{table}");
+                assert_eq!(answer.status(), 403, "{does} {table}");
             })
             .await?;
-            assert_eq!(names(table).await?, ["As it was"], "{table}");
+            assert_eq!(names(table).await?, ["As it was"], "{does} {table}");
         }
 
         Ok::<_, laravel::Error>(())

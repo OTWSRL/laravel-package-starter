@@ -42,6 +42,14 @@ async fn a_person_keeps_a_signature_on_their_own_profile(app: Application) -> la
     let kept: Option<String> = db::table("signatures").value("line").await?;
     assert_eq!(kept.as_deref(), Some("Eve, from the desk"));
 
+    // Whoever manages users reads it in their list. It goes with the account.
+    let ada = account("Ada", ADMINISTRATOR).await?;
+    let mut by_ada = Browser::of(&app, &ada).await;
+    let people = by_ada.page("/admin/users").await["props"]["rows"].to_string();
+    assert!(people.contains("Eve, from the desk"), "{people}");
+    eve.delete().await?;
+    assert_eq!(db::table("signatures").count().await?, 0);
+
     Ok(())
 }
 
@@ -85,12 +93,12 @@ async fn a_session_from_before_the_watchword_changes_nothing_without_it(app: App
             .header("sec-fetch-site", "same-origin")
             .attach("books", Attachment::from_data("one\ntwo\n", "books.csv"))
     };
-    browser.send(import()).await.assert_ok().assert_see("2 lines read.");
+    browser.send(import()).await.assert_redirect_to("/admin/reports");
 
     sets_a_watchword(&ada, "sesame").await?;
     browser.send(import()).await.assert_redirect_to("/admin/login/code");
     browser.send(types(&app, "sesame")).await;
-    browser.send(import()).await.assert_ok();
+    browser.send(import()).await.assert_redirect_to("/admin/reports");
 
     Ok(())
 }

@@ -22,7 +22,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LANGUAGES = {"rust", "toml", "html", "sh", "text", "yaml", "typescript", "ini", "json", "sql"}
+LANGUAGES = {"rust", "toml", "html", "css", "js", "sh", "text", "yaml", "typescript", "ini", "json", "sql"}
 RUNS = {"first-package", "starter"}
 # The crates that the names of an API come from: these, in the versions of the samples' lock file.
 CRATES = re.compile(r'^name = "((?:laravel-rust|otwdesign-laravel-|spatie-laravel-)[^"]*)"\nversion = "([^"]+)"$', re.MULTILINE)

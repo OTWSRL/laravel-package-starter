@@ -1,13 +1,25 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Reports</title>
-</head>
-<body>
-    <h1>Reports</h1>
-    <p>{{ books }} books are kept.</p>
-    <p><a href="{{ back }}">Back to the admin</a></p>
-</body>
-</html>
+<p>{{ books }} books have a year.</p>
+<table class="wp-list-table widefat striped reports-years" data-from="{{ from }}">
+    <thead>
+        <tr><th scope="col">Year</th><th scope="col">Books</th></tr>
+    </thead>
+    <tbody>
+        {% for year in years %}
+            <tr>
+                <td>{{ year.year }}</td>
+                <td>
+                    <span data-year="{{ year.year }}">{{ year.books }}</span>
+                    <meter max="{{ most }}" value="{{ year.books }}" aria-hidden="true"></meter>
+                </td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% if import %}
+    <form method="post" action="{{ import }}" enctype="multipart/form-data">
+        {{ csrf_field() }}
+        <p><label>Books to import, as a CSV file: <input name="books" type="file" accept=".csv" required></label></p>
+        {% if error("books") %}<p class="field-error" role="alert">{{ error("books") }}</p>{% endif %}
+        <p><button class="button button-primary">Import</button></p>
+    </form>
+{% endif %}

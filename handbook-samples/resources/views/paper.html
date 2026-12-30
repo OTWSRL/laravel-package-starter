@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Books by year</title>
+</head>
+<body>
+    <h1>Books by year</h1>
+    <ul>
+        {% for year in years %}<li>{{ year.year }}: {{ year.books }}</li>{% endfor %}
+    </ul>
+    <p><a href="{{ back }}">Back to the reports</a></p>
+</body>
+</html>
