@@ -141,9 +141,13 @@ impl<U: AdminUser> Resource for Shelves<U> {
                 "There is a shelf with this name already.",
             ))));
         }
+        let parent = i64::spelled(&values["parent"]);
+        if let Some(why) = misplaced(id, parent).await? {
+            return Ok(Some(Err(Invalid::field("parent", why))));
+        }
         update!(shelf {
             name: values["name"].clone(),
-            parent_id: i64::spelled(&values["parent"])
+            parent_id: parent
         })
         .await?;
 
@@ -201,6 +205,20 @@ async fn deleted(ids: Vec<i64>) -> laravel::Result<u64> {
         .await?;
 
     Shelf::query().filter(Shelf::id.is_in(ids)).delete().await
+}
+
+/// Why the shelf `id` can't stand inside `parent`. The tree on a book's form has the shelves at the top and those right
+/// inside them, and would leave out any other.
+async fn misplaced(id: i64, parent: Option<i64>) -> laravel::Result<Option<&'static str>> {
+    let Some(parent) = parent else {
+        return Ok(None);
+    };
+    if parent == id {
+        return Ok(Some("A shelf can't stand inside itself."));
+    }
+    let has_others = Shelf::query().filter(Shelf::parent_id.eq(id)).exists().await?;
+
+    Ok(has_others.then_some("There are shelves inside this one, so it can only stand at the top."))
 }
 
 /// Whether another shelf than `own` has this name.

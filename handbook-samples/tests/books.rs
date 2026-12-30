@@ -214,3 +214,56 @@ async fn a_shelf_inside_a_deleted_one_moves_to_the_top(app: Application) -> lara
 
     Ok(())
 }
+
+/// It would be in no tree: the tree begins at the top.
+#[laravel::test(app = create)]
+async fn a_shelf_does_not_stand_inside_itself(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    let hall = shelf("Hall", None).await?;
+    let at = format!("/admin/shelves/{hall}/edit");
+    let itself = hall.to_string();
+    let fields = [("name", "Hall"), ("parent", itself.as_str())];
+    let said = refused(browser.saves(&at, &fields).await);
+    assert!(said.contains("A shelf can't stand inside itself."), "{said}");
+    assert_eq!(tree(&mut browser).await, [("Hall".to_owned(), 0)]);
+
+    Ok(())
+}
+
+/// The tree has the shelves at the top and those right inside them, and none that stands deeper.
+#[laravel::test(app = create)]
+async fn a_shelf_with_others_inside_stays_at_the_top(app: Application) -> laravel::Result<()> {
+    let eve = account("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    let (kitchen, hall) = (shelf("Kitchen", None).await?, shelf("Hall", None).await?);
+    let bread = shelf("Bread", Some(kitchen)).await?;
+    let whole = tree(&mut browser).await;
+    let [of_kitchen, of_hall, of_bread] = [kitchen, hall, bread].map(|id| format!("/admin/shelves/{id}/edit"));
+    let (in_hall, in_bread) = (hall.to_string(), bread.to_string());
+
+    let fields = [("name", "Kitchen"), ("parent", in_hall.as_str())];
+    let said = refused(browser.saves(&of_kitchen, &fields).await);
+    assert!(
+        said.contains("There are shelves inside this one, so it can only stand at the top."),
+        "{said}"
+    );
+    // One that stands inside another isn't offered.
+    let fields = [("name", "Hall"), ("parent", in_bread.as_str())];
+    let said = refused(browser.saves(&of_hall, &fields).await);
+    assert!(said.contains("Stands in"), "{said}");
+    assert_eq!(tree(&mut browser).await, whole);
+
+    // One with others inside gets another name, and one without any another place.
+    let fields = [("name", "Pantry"), ("parent", "")];
+    browser.saves(&of_kitchen, &fields).await.assert_redirect();
+    let fields = [("name", "Bread"), ("parent", in_hall.as_str())];
+    browser.saves(&of_bread, &fields).await.assert_redirect();
+    let at = |name: &str, depth| (name.to_owned(), depth);
+    assert_eq!(
+        tree(&mut browser).await,
+        [at("Hall", 0), at("Bread", 1), at("Pantry", 0)]
+    );
+
+    Ok(())
+}
