@@ -59,7 +59,7 @@ async fn a_text_is_filtered_unless_its_writer_is_trusted_with_any_html(app: Appl
     let form = by_cal.form(at).await;
     by_eve.saves(at, &[("body", "<p>Rise</p>")]).await.assert_redirect();
     let told = by_cal.sends(&form, &[("title", "White bread")]).await.notice();
-    assert!(told.contains("changed"), "{told}");
+    assert!(told.contains("Somebody else saved this note"), "{told}");
     assert_eq!(text().await?, "<p>Rise</p>");
 
     Ok(())

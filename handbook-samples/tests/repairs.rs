@@ -95,7 +95,7 @@ async fn the_second_of_two_saves_finds_what_the_first_one_wrote() -> laravel::Re
                 },
                 async {
                     let told = browser.sends(&form, &[(DAMAGE, "The cover")]).await.notice();
-                    assert!(told.contains("changed"), "{told}");
+                    assert!(told.contains("Somebody else saved this book"), "{told}");
                 },
             )
             .await?;
