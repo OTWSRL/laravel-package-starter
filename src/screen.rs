@@ -288,7 +288,9 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
             return Ok(Err(invalid));
         }
 
-        change::make(access_of(request)?, move |access| add::<U>(access, typed.clone())).await
+        let added = change::make(access_of(request)?, move |access| add::<U>(access, typed.clone())).await?;
+
+        Ok(added.unwrap_or_else(|said| Err(Invalid::form(said))))
     }
 
     async fn update(
@@ -306,10 +308,12 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
         };
         let form = seen(request).map(str::to_owned);
 
-        change::make(access_of(request)?, move |access| {
+        let saved = change::make(access_of(request)?, move |access| {
             save::<U>(access, id, typed.clone(), form.clone())
         })
-        .await
+        .await?;
+
+        Ok(saved.unwrap_or_else(|said| Some(Err(Invalid::form(said)))))
     }
 
     async fn bulk(&self, request: &Request, action: &str, ids: &[String]) -> laravel::Result<Notice> {
@@ -318,10 +322,12 @@ impl<U: AdminUser> Resource for SiteNotices<U> {
         };
         let ids: BTreeSet<i64> = ids.iter().filter_map(|id| number(id)).collect();
 
-        change::make(access_of(request)?, move |access| {
+        let done = change::make(access_of(request)?, move |access| {
             several::<U>(access, asked, ids.clone())
         })
-        .await
+        .await?;
+
+        Ok(done.unwrap_or_else(Notice::error))
     }
 }
 

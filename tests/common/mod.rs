@@ -45,7 +45,15 @@ pub fn create() -> Application {
 
 /// A database that one test has to itself, with this package in it.
 pub async fn own(name: &'static str) -> laravel::Result<Own> {
-    Own::new(name, host).await
+    own_with(name, |app| app).await
+}
+
+/// The same, with what `has` gives the application.
+pub async fn own_with(
+    name: &'static str,
+    has: impl Fn(ApplicationBuilder) -> ApplicationBuilder,
+) -> laravel::Result<Own> {
+    Own::new(name, || has(host())).await
 }
 
 // ── What is stored ──────────────────────────────────────────────────────────────────────────
