@@ -95,16 +95,16 @@ async fn a_change_is_made_again_whoever_hands_on_the_databases_word() -> laravel
             }
         }
         let kept = stored().await?;
-        // Each time it is begun, or once it has waited for as long as the server allows.
+        // Each time it is begun, or once it has waited for as long as the server allows. The page stays, and says so.
         for number in numbers {
             let path = form_of(id);
             let form = browser.form(&path).await;
             *ENDS.lock().unwrap() = (99, number, false);
             let saved = browser.sends(&form, &[("title", "Never kept")]).await;
-            assert_eq!(saved.problem(""), said(number), "{number}");
+            assert_eq!(saved.json()["nothing_changed"], true, "{number}");
             let shown = browser.bulk(LIST, "show", &[id]).await;
             let left = std::mem::take(&mut ENDS.lock().unwrap().0);
-            assert_eq!(shown.notice(), said(number), "{number}");
+            assert_eq!(shown.json()["nothing_changed"], true, "{number}");
             assert!(left > 85, "{number}: it was begun {} times", 99 - left);
             assert_eq!(stored().await?, kept, "{number}");
         }
@@ -114,11 +114,4 @@ async fn a_change_is_made_again_whoever_hands_on_the_databases_word() -> laravel
     .await?;
 
     own.drop().await
-}
-
-fn said(number: &str) -> &'static str {
-    match number {
-        "57014" | "3024" | "1969" => "This took too long and was given up. Nothing was changed: send it again.",
-        _ => "Another change was in the way. Nothing was changed: send it again.",
-    }
 }

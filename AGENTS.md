@@ -53,9 +53,9 @@ What is this package's to do:
    and every other place that is given an id. A locked row in the list is what people see and protects nothing.
 2. **Every change that a request asks for goes through `change::make`.** It is one transaction, it has a few seconds, and
    whoever sends a thousand of them waits for themselves. Where another change was in the way it is made again from its
-   start, also where the database's word comes inside a library's error, and MariaDB's 1020 counts as one. A change that
-   came to nothing at no fault of its own is a sentence and no error: say it where the screen says what is wrong, so that
-   what was typed stays.
+   start, also where the database's word comes inside a library's error, and MariaDB's 1020 counts as one. Hand on the
+   error of a change that came to nothing: the admin's page says what became of it, and what was typed or ticked stays. A
+   request that makes several changes says itself what was done before one of them came to nothing: `why.said(..)`.
 3. **Ask again inside the change.** A request waits for rows that others hold. Meanwhile a role can be taken away and a
    record can change. So in this order: hold the rows (`lock_for_update`), read who is asking (`Writer::now`), check that
    the record is still what the form showed (`seen`), check the rules, write. Read nothing before that without holding
