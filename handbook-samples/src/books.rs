@@ -4,7 +4,8 @@ use std::marker::PhantomData;
 
 use laravel::container::Registrar;
 use laravel::db;
-use laravel::model::{create, model, update};
+use laravel::event::Event;
+use laravel::model::{Deleted, create, model, update};
 use laravel::prelude::*;
 use laravel::task;
 use otwdesign_admin::capability::EDITOR;
@@ -27,6 +28,7 @@ pub(crate) fn register<U: AdminUser>(app: &mut Registrar) {
     admin.routes(|route| {
         route.get("/book-tags", tags);
     });
+    app.events().listen_at_dispatch(is_gone::<U>).listen(is_gone::<U>);
 }
 
 #[model(table = "books")]
@@ -253,13 +255,24 @@ impl<U: AdminUser> Resource for Books<U> {
 
     fn bulk_actions(&self) -> Vec<BulkAction> {
         vec![
+            BulkAction::new("shelve", "Put on a shelf").on_row().plain(),
             BulkAction::new("delete", "Delete")
                 .on_row()
                 .confirm("Delete these books?"),
         ]
     }
 
-    async fn bulk(&self, request: &Request, _: &str, ids: &[String]) -> laravel::Result<Notice> {
+    fn page_of(&self, action: &str) -> Option<&str> {
+        (action == "shelve").then_some("shelve-books")
+    }
+
+    async fn bulk(&self, request: &Request, action: &str, ids: &[String]) -> laravel::Result<Notice> {
+        // "Put on a shelf" comes here from a list that was open before it had its page, or from a script.
+        if action != "delete" {
+            return Ok(Notice::error(
+                "No book was put on a shelf. Choose it once more, and then the shelf.",
+            ));
+        }
         let access = access(request)?;
         let ids: Vec<i64> = ids.iter().filter_map(|id| i64::spelled(id)).collect();
         let deleted = task::spawn(async move {
@@ -329,6 +342,21 @@ impl Belongings for Owned {
 
         Ok(piece.given(given, &ids))
     }
+}
+
+/// The books of an account that is deleted stay, and are nobody's from then on. A database may give the number to the next
+/// account. It runs in the transaction that deletes the account, and once more when that is through, for a book that was
+/// given to it meanwhile.
+async fn is_gone<U: AdminUser>(event: Event<Deleted<U>>) -> laravel::Result<()> {
+    if let Some(id) = i64::spelled(&event.model.auth_id().to_string()) {
+        Book::query()
+            .filter(Book::owner_id.eq(id))
+            .update()
+            .owner_id(None::<i64>)
+            .await?;
+    }
+
+    Ok(())
 }
 
 /// One page of the books. It takes the question with it, because it may go on after its request has ended.

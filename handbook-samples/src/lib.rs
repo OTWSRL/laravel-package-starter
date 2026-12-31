@@ -23,6 +23,7 @@ pub mod repairs;
 pub mod reports;
 pub mod sharing;
 pub mod shelves;
+pub mod shelving;
 pub mod signature;
 pub mod watchword;
 pub mod weather;
@@ -56,6 +57,7 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         reports::register::<U>(app);
         shelves::register::<U>(app);
         books::register::<U>(app);
+        shelving::register::<U>(app);
         covers::register(app);
         late_books::register::<U>(app);
         at_the_desk::register(app);
