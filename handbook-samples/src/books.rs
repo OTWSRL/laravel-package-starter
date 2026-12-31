@@ -66,7 +66,7 @@ impl<U: AdminUser> Resource for Books<U> {
         vec![
             Column::new("title", "Title").sortable(),
             Column::new("author", "Author").sortable(),
-            Column::new("year", "Year").sortable().numeric(),
+            Column::new("year", "Year").sortable().highest_first().numeric(),
         ]
     }
 
