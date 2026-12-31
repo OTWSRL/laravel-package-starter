@@ -1,5 +1,6 @@
 //! A list whose form stands beside it, for records of one or two short fields.
 
+use std::collections::HashMap;
 use std::marker::PhantomData;
 
 use laravel::container::Registrar;
@@ -10,7 +11,7 @@ use laravel::task;
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
     Action, AdminUser, BulkAction, Column, Field, IntegerKey, Invalid, ListQuery, Listing, Notice, RegistersAdmin,
-    Resource, Row, Values,
+    Resource, Row, TreePage, Values,
 };
 
 use crate::{TAKES, access};
@@ -54,21 +55,19 @@ impl<U: AdminUser> Resource for Shelves<U> {
     }
 
     async fn list(&self, _: &Request, query: &ListQuery) -> laravel::Result<Listing> {
-        let page = Shelf::query()
+        // The key of every shelf and of the one it stands in, by the names.
+        let keys: Vec<(i64, Option<i64>)> = db::table("shelves")
+            .select(["id", "parent_id"])
             .order_by(Shelf::name.asc())
-            .paginate(query.per_page)
-            .page(query.page)
+            .order_by(Shelf::id.asc())
+            .get()
             .await?;
-        let total = page.total();
-        let rows = page
-            .into_items()
-            .into_iter()
-            .map(|shelf| Row::new(shelf.id).cell("name", shelf.name));
+        let page = TreePage::of(keys, query);
+        // The rest is read for this page alone.
+        let shelves = Shelf::query().filter(Shelf::id.is_in(page.ids())).get().await?;
+        let names: HashMap<i64, String> = shelves.into_iter().map(|shelf| (shelf.id, shelf.name)).collect();
 
-        Ok(Listing {
-            rows: rows.collect(),
-            total,
-        })
+        Ok(page.listing(|id| Some(Row::new(id).cell("name", names.get(&id)?))))
     }
 
     fn creatable(&self) -> bool {

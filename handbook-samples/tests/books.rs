@@ -220,6 +220,54 @@ async fn a_shelf_inside_a_deleted_one_moves_to_the_top(app: Application) -> lara
     Ok(())
 }
 
+/// Each row of the list of shelves: a dash for each step below the top, and brackets where it is shown again.
+async fn listed(browser: &mut Browser<'_>, path: &str) -> Vec<String> {
+    let rows = browser.page(path).await["props"]["rows"].clone();
+    let shown = |row: &serde_json::Value| {
+        let level = row["level"].as_u64().unwrap_or_default();
+        let name = format!(
+            "{}{}",
+            "-".repeat(level as usize),
+            row["cells"]["name"].as_str().unwrap_or_default()
+        );
+
+        if row["again"] == true {
+            format!("({name})")
+        } else {
+            name
+        }
+    };
+
+    rows.as_array().into_iter().flatten().map(shown).collect()
+}
+
+#[laravel::test(app = create)]
+async fn a_shelf_is_listed_after_the_one_it_stands_in(app: Application) -> laravel::Result<()> {
+    let eve = user_in("Eve", EDITOR).await?;
+    let mut browser = Browser::of(&app, &eve).await;
+    assert_eq!(listed(&mut browser, "/admin/shelves").await, Vec::<String>::new());
+    let (kitchen, hall) = (shelf("Kitchen", None).await?, shelf("Hall", None).await?);
+    for name in ["Bread", "Tea"] {
+        shelf(name, Some(kitchen)).await?;
+    }
+    shelf("Maps", Some(hall)).await?;
+    let whole = ["Hall", "-Maps", "Kitchen", "-Bread", "-Tea"];
+    assert_eq!(listed(&mut browser, "/admin/shelves").await, whole);
+
+    // The second page begins inside the kitchen, and shows it once more.
+    for number in 10..30 {
+        shelf(&format!("Jam {number}"), Some(kitchen)).await?;
+    }
+    let first = listed(&mut browser, "/admin/shelves").await;
+    assert_eq!((first.len(), first[19].as_str()), (20, "-Jam 25"));
+    assert_eq!(
+        listed(&mut browser, "/admin/shelves?paged=2").await,
+        ["(Kitchen)", "-Jam 26", "-Jam 27", "-Jam 28", "-Jam 29", "-Tea"]
+    );
+
+    Ok(())
+}
+
 /// It would be in no tree: the tree begins at the top.
 #[laravel::test(app = create)]
 async fn a_shelf_does_not_stand_inside_itself(app: Application) -> laravel::Result<()> {
