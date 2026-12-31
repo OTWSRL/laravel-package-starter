@@ -192,12 +192,12 @@ async fn of_two_saves_at_once_one_is_told() -> laravel::Result<()> {
             let other_title = [("title", others.as_str())];
             let (one, other) = tokio::join!(one.sends(&seen, &one_title), other.sends(&also, &other_title));
             let told = [one.notice(), other.notice()];
-            let refused = told.iter().filter(|said| said.contains("nothing was saved")).count();
+            let refused = told.iter().filter(|said| said.contains("isn't saved yet")).count();
             assert_eq!(refused, 1, "{told:?}");
             let kept = &stored().await?[0].title;
             assert_eq!(
                 *kept,
-                if told[0].contains("nothing was saved") {
+                if told[0].contains("isn't saved yet") {
                     others
                 } else {
                     ones

@@ -101,8 +101,7 @@ async fn a_form_somebody_else_saved_meanwhile_is_not_saved_over_it(app: Applicat
     assert_eq!(stored().await?[0].title, "One");
     assert_eq!(
         told.notice(),
-        "Site notice was changed after this form was opened, so nothing was saved. The form shows it as it is now: \
-         make your change again."
+        "Somebody else saved this site notice after you opened it, so yours isn't saved yet."
     );
 
     Ok(())
