@@ -17,14 +17,14 @@ features = ["laravel/database-sqlite"]
 
 [dependencies]
 laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = ["database"] }
-otwdesign-laravel-admin = "0.3"
+otwdesign-laravel-admin = "0.4"
 # What `#[derive(Queueable)]` writes names these two.
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1.40"
 
 [dev-dependencies]
 # The people, the browser and the site that the tests use.
-otwdesign-laravel-admin = { version = "0.3", features = ["testing"] }
+otwdesign-laravel-admin = { version = "0.4", features = ["testing"] }
 # Every database, so that the same tests run on each: `ADMIN_TEST_DATABASE_URL` picks one.
 laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = [
     "inertia",

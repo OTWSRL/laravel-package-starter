@@ -20,7 +20,7 @@ Your application has the admin already, installed as
 
    ```toml
    [dependencies]
-   otwdesign-laravel-admin = "0.3"
+   otwdesign-laravel-admin = "0.4"
    laravel-site-notices = "0.1"
    ```
 

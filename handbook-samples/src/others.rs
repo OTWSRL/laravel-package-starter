@@ -46,7 +46,7 @@ struct Teaser {
 
 /// `GET /latest`: the ten newest posts, each with its picture.
 async fn latest() -> laravel::Result<View> {
-    let posts = published(Kind::Post).limit(10).get().await?;
+    let posts = published(Kind::Post).limit(10).in_brief().await?;
     let ids: Vec<i64> = posts.iter().filter_map(|post| post.featured_media).collect();
     let pictures = Library::for_visitors(&ids).await?;
 
@@ -74,7 +74,7 @@ async fn one(Params(slug): Params<String>) -> laravel::Result<View> {
 
 /// `GET /titles`: the titles of the ten newest posts, on a page without a session.
 async fn titles() -> laravel::Result<View> {
-    let posts = published(Kind::Post).limit(10).get().await?;
+    let posts = published(Kind::Post).limit(10).in_brief().await?;
     let titles: Vec<String> = posts.into_iter().map(|post| post.title).collect();
 
     Ok(view("others::titles", data! { titles }))
@@ -86,7 +86,7 @@ async fn sitemap() -> laravel::Result<String> {
         laravel::abort!(404);
     }
     let mut lines = String::new();
-    for post in published(Kind::Post).limit(100).get().await? {
+    for post in published(Kind::Post).limit(100).in_brief().await? {
         lines.push_str(&whole_address(&route!(one, post.public_slug)?));
         lines.push('\n');
     }

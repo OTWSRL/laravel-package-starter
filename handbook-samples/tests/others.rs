@@ -62,6 +62,12 @@ async fn the_newest_posts_have_their_pictures_and_drafts_are_nowhere(app: Applic
     let latest = app.get("/latest").await;
     let asked = queries.take();
     assert_eq!(asked.len(), 3, "the posts, and their pictures in two: {asked:#?}");
+    let reads_a_text = |sql: &String| {
+        sql.split(" from ")
+            .next()
+            .is_some_and(|columns| columns.contains("body"))
+    };
+    assert!(!asked.iter().any(reads_a_text), "{asked:#?}");
     let latest = latest.text();
     assert!(latest.contains("Tea &amp; &lt;cake&gt;"), "{latest}");
     assert!(latest.contains("dot"), "the picture: {latest}");
