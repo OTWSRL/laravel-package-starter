@@ -5,9 +5,9 @@
 # ./test-all.sh --quick runs what needs no Docker and no browser: format, lint, the Rust tests on SQLite, and what the
 # crate would publish. Run it before each push, and the whole script before each release.
 #
-# The whole script then runs the same Rust tests on PostgreSQL, MySQL and MariaDB, and the browser tests in Chromium,
-# Firefox and WebKit. It needs the servers of tests/databases.yml, which it never starts or stops, and the browsers of
-# `npx playwright install`.
+# The whole script then builds with the oldest Rust that Cargo.toml promises, runs the same Rust tests on PostgreSQL, MySQL
+# and MariaDB, and the browser tests in Chromium, Firefox and WebKit. It needs that Rust (tests/oldest-rust.sh says how to
+# get it), the servers of tests/databases.yml, which it never starts or stops, and the browsers of `npx playwright install`.
 set -eu
 # A shell that sets this would send `cd` to another folder of the same name.
 unset CDPATH
@@ -77,9 +77,12 @@ fi
 # /starter
 
 if [ -n "$quick" ]; then
-    printf '\nQuick: the three database servers and the browsers were left out.\n'
+    printf '\nQuick: the oldest Rust, the three database servers and the browsers were left out.\n'
     exit 0
 fi
+
+step "The oldest Rust that Cargo.toml promises"
+./tests/oldest-rust.sh
 
 # starter
 step "A copy with another name"

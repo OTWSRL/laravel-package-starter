@@ -49,6 +49,9 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+      # Beside the newest. Which one it is stands in Cargo.toml and nowhere else.
+      - name: The oldest Rust that Cargo.toml promises
+        run: rustup toolchain install "$(./tests/oldest-rust.sh --which)" --profile minimal --no-self-update
       # The registry's crates and what was built of them, by the lock file. Only main writes it.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

@@ -26,6 +26,7 @@ provider. Read this file whole before you change anything.
 cargo check --workspace --all-targets   # does it build? A plain `cargo check` can't work, see below
 cargo test                 # SQLite, seconds
 ./test-all.sh --quick      # format, lint, tests, and what the crate would publish. Before each push
+./tests/oldest-rust.sh     # does it build with the oldest Rust that Cargo.toml promises? It says how to get that one
 ./tests/on-servers.sh      # the same tests on PostgreSQL, MySQL and MariaDB. It says how to start them
 npx playwright test        # the browser tests, after `npm ci` and `npx playwright install chromium`
 ./test-all.sh              # all of it. Before each release
