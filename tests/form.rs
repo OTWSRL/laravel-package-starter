@@ -57,10 +57,37 @@ async fn what_fits_is_kept_letter_by_letter(app: Application) -> laravel::Result
     Ok(())
 }
 
-/// The box holds a time of the zone that is set, and the table the moment.
+/// The box holds a time of the site's zone, the admin's, or of this package's own where it has one, and the table the
+/// moment.
 #[laravel::test]
-async fn a_time_is_the_one_on_the_clock_of_the_zone_that_is_set() -> laravel::Result<()> {
-    let app = builder().with_env("SITE_NOTICES_TIMEZONE", "Europe/Rome").create();
+async fn a_time_is_the_one_on_the_clock_of_the_zone_that_counts() -> laravel::Result<()> {
+    for (set, moment) in [
+        (vec![], "2099-07-01T18:00:00Z"),
+        (vec![("ADMIN_TIMEZONE", "Europe/Rome")], "2099-07-01T16:00:00Z"),
+        (
+            vec![("ADMIN_TIMEZONE", "Europe/Rome"), ("SITE_NOTICES_TIMEZONE", "")],
+            "2099-07-01T16:00:00Z",
+        ),
+        (
+            vec![
+                ("ADMIN_TIMEZONE", "Europe/Rome"),
+                ("SITE_NOTICES_TIMEZONE", "Asia/Tokyo"),
+            ],
+            "2099-07-01T09:00:00Z",
+        ),
+    ] {
+        ends_at(&set, moment).await?;
+    }
+
+    Ok(())
+}
+
+/// Types six in the evening on a site that has `set` in its environment, and looks which `moment` it is.
+async fn ends_at(set: &[(&str, &str)], moment: &str) -> laravel::Result<()> {
+    let app = set
+        .iter()
+        .fold(builder(), |app, (name, value)| app.with_env(*name, *value))
+        .create();
 
     app.scope(async || {
         let eve = user_in("Eve", EDITOR).await?;
@@ -79,7 +106,7 @@ async fn a_time_is_the_one_on_the_clock_of_the_zone_that_is_set() -> laravel::Re
         let id = stored().await?[0].id;
 
         let ends: Option<laravel::time::Timestamp> = laravel::db::table("site_notices").value("ends_at").await?;
-        assert_eq!(ends.expect("a time").to_string(), "2099-07-01T16:00:00Z");
+        assert_eq!(ends.expect("a time").to_string(), moment, "{set:?}");
         assert_eq!(browser.form(&form_of(id)).await.value("ends_at"), "2099-07-01T18:00");
         assert_eq!(browser.list(LIST).await.column("ends_at"), ["2099/07/01 at 18:00"]);
 

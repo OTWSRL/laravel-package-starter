@@ -14,7 +14,7 @@ async fn a_setting_that_makes_no_sense_stops_the_application() {
         (
             "SITE_NOTICES_TIMEZONE",
             "Mars/Olympus",
-            "there is none named `Mars/Olympus`",
+            "`Mars/Olympus`, which is no time zone's name",
         ),
     ] {
         let started = builder().with_env(name, value).create().boot().await;

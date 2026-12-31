@@ -7,7 +7,7 @@ use laravel::db::{self, Transaction};
 use laravel::event::Event;
 use laravel::model::{Deleted, create, model, update};
 use laravel::prelude::*;
-use laravel::time::{Timestamp, tz::TimeZone};
+use laravel::time::Timestamp;
 use laravel::{task, view::View};
 use otwdesign_admin::capability::EDITOR;
 use otwdesign_admin::{
@@ -503,7 +503,7 @@ impl Unsaved {
 fn at(moment: Option<Timestamp>) -> laravel::time::ZonedDateTime {
     moment
         .unwrap_or_else(|| laravel::now().timestamp())
-        .to_zoned_datetime(TimeZone::UTC)
+        .to_zoned_datetime(otwdesign_admin::time_zone())
 }
 
 fn words(title: &str, body: &str) -> Values {

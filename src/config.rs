@@ -11,8 +11,9 @@ pub struct SiteNoticesConfig {
     /// How many site notices the site shows at once, the newest first: 1 to 20.
     #[env("SITE_NOTICES_AT_ONCE", default = 3)]
     pub at_once: u16,
-    /// The time zone people type times in, by its name, such as `Europe/Rome`.
-    #[env("SITE_NOTICES_TIMEZONE", default = "UTC")]
+    /// The time zone people type times in, by its name, such as `Europe/Rome`. Empty, as it is unless it is set, it is
+    /// the site's, which the admin's `ADMIN_TIMEZONE` names.
+    #[env("SITE_NOTICES_TIMEZONE", default = "")]
     pub timezone: String,
 }
 
@@ -25,9 +26,10 @@ impl SiteNoticesConfig {
                 self.at_once
             ));
         }
-        if Zone::named(&self.timezone).is_none() {
+        if !self.timezone.is_empty() && Zone::named(&self.timezone).is_none() {
             return Some(format!(
-                "SITE_NOTICES_TIMEZONE is the name of a time zone, such as Europe/Rome, and there is none named `{}`",
+                "SITE_NOTICES_TIMEZONE is `{}`, which is no time zone's name. Name one from the time zone database, such \
+                 as Europe/Rome, or leave it unset for the site's, which ADMIN_TIMEZONE names",
                 self.timezone
             ));
         }

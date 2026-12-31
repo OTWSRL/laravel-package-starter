@@ -87,7 +87,7 @@ In the environment, and read when the application starts. It doesn't start with 
 | Name | What it is | Without it |
 | --- | --- | --- |
 | `SITE_NOTICES_AT_ONCE` | How many the site shows at once, 1 to 20 | `3` |
-| `SITE_NOTICES_TIMEZONE` | The time zone people type times in, such as `Europe/Rome` | `UTC` |
+| `SITE_NOTICES_TIMEZONE` | The time zone people type times in, such as `Europe/Rome` | The site's, `ADMIN_TIMEZONE` |
 
 In the admin, under Site notices → Settings: whether an email is sent when site notices wait, and to whom. One mail is
 sent for all that came within five minutes. It says how many wait, and nothing of what they say. For that mail your

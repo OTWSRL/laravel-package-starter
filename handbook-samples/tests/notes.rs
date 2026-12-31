@@ -85,6 +85,34 @@ async fn a_change_keeps_what_the_note_said_before(app: Application) -> laravel::
     Ok(())
 }
 
+/// The table holds a moment, and the screen says when that was on the site.
+#[laravel::test]
+async fn a_version_has_the_time_of_the_site() -> laravel::Result<()> {
+    for (zone, written) in [("UTC", "31 Dec 2026 @ 23:30"), ("Europe/Rome", "1 Jan 2027 @ 00:30")] {
+        let app = with_samples().with_env("ADMIN_TIMEZONE", zone).create();
+        app.scope(async || {
+            app.travel_to("2026-12-31T23:30:00Z".parse::<laravel::time::Timestamp>().unwrap());
+            let eve = user_in("Eve", EDITOR).await?;
+            let mut browser = Browser::of(&app, &eve).await;
+            let new = [("title", "One"), ("body", "<p>First</p>")];
+            browser.saves(&format!("{LIST}/new"), &new).await.assert_redirect();
+            let id = the_only("notes").await?;
+            browser
+                .saves(&format!("{LIST}/{id}/edit"), &[("title", "Two")])
+                .await
+                .assert_redirect();
+
+            let screen = browser.page(&format!("{LIST}/{id}/revisions")).await["props"].to_string();
+            assert!(screen.contains(written), "{zone}: {screen}");
+
+            Ok::<_, laravel::Error>(())
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
 #[laravel::test(app = create)]
 async fn a_note_is_previewed_and_visitors_find_it_once_it_is_public(app: Application) -> laravel::Result<()> {
     let eve = user_in("Eve", EDITOR).await?;
