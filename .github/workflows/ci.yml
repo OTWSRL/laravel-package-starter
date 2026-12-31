@@ -41,6 +41,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The servers' ports are among those that Linux takes for connections going out, and one that has such a port keeps the
+      # server from starting. From here on it takes none of them.
+      - name: The servers' ports are kept free
+        run: |
+          ports=$(grep -oE '127\.0\.0\.1:[0-9]+' tests/databases.yml | cut -d: -f2 | paste -sd, -)
+          test -n "$ports"
+          kept=$(sysctl -n net.ipv4.ip_local_reserved_ports)
+          sudo sysctl -w "net.ipv4.ip_local_reserved_ports=${kept:+$kept,}$ports"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
