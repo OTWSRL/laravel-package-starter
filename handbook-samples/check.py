@@ -183,7 +183,10 @@ def check_prose(page: Page, pages: dict[pathlib.Path, Page], known: set[str]) ->
             file, _, anchor = target.partition("#")
             there = page.path if not file else (page.path.parent / file).resolve()
             if there not in pages and there not in elsewhere and there.suffix == ".md" and there.is_file():
+                said = len(problems)
                 elsewhere[there] = Page(there, there.parent)
+                # Its samples are written by its own section's rules, and another check holds them to those.
+                del problems[said:]
             leads_to = pages.get(there) or elsewhere.get(there)
             if leads_to is None:
                 say(page.name, number, f"the link {target} leads nowhere")
