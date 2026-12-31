@@ -3238,17 +3238,19 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "otwdesign-laravel-admin"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ede773f44886623f86b9619b69400b51cba291474920ecacabba371771cc2c47"
+checksum = "c082cfcccb014d12d3f8db19405ea43854b3c7d22b80000c682054728f14c70b"
 dependencies = [
  "form_urlencoded",
  "hmac",
  "http-body-util",
+ "ipnet",
  "laravel-rust",
  "laravel-rust-core",
  "laravel-rust-http",
  "percent-encoding",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3261,9 +3263,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-content"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51cac69ce2bc152563336e14af5863c9b33250f5d8caa36e7d358cf83f9234a6"
+checksum = "6b177381b2a0af20de5bbb151e43dd4ebbb13ece6bfdbb647f113550f15fdbd2"
 dependencies = [
  "laravel-rust",
  "otwdesign-laravel-admin",
@@ -3280,9 +3282,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-mailer"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e8ec7ceb3872ca03e9a0f9f25aa5a813c5093a0f1adce5cfe634be4fb4ba0d1"
+checksum = "35caf9e1cedfd1baf49be9be2b83df0526862812dca43c9d577a3aab9138959d"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3301,9 +3303,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-media"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "533bda490cfc2394838ba3acae7d7f1147bad5cf17d8602a965ffdb40e086337"
+checksum = "03fc7bdaf80538f3855899453d1d185a4428be6a43a834c50fba33771c8fa5ea"
 dependencies = [
  "file-format",
  "flate2",
@@ -3311,7 +3313,6 @@ dependencies = [
  "gif",
  "image",
  "img-parts",
- "ipnet",
  "laravel-rust",
  "otwdesign-laravel-admin",
  "serde",
@@ -3325,9 +3326,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-otp"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0918ef9a5beab976981e21d542171cce0f11cff4d72947e3d66e7ecf3549a84"
+checksum = "33234d96593265bfb7d1a688b51fa7f1dcb4da9d23d06ca0e4f3bfd5138f4656"
 dependencies = [
  "getrandom 0.4.4",
  "hmac",
@@ -4321,9 +4322,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-medialibrary"
-version = "0.1.14"
+version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cac424be0bcb5c938c0655600922090851e7905227da70dd109fd2e72f023992"
+checksum = "d63ed9405d01bd01411aaecd76cfb8b7481d67f1fd1e0b0b6f305154ec8f8889"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -4359,9 +4360,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-permission"
-version = "0.1.7"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f49a6a5fc4e3be2a0a0e98d1d7ec41a32fce983e4f8d3b4fa8a9751b8a75771f"
+checksum = "43f6c380c7ff6eeee81efd2a241736cb7a31180fbbacf4df654e121a6062a456"
 dependencies = [
  "laravel-rust",
  "serde",
@@ -4383,9 +4384,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-tags"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51b57adf5a0ae487b7fdc874fd7cd4771553b4ff3952fa4af7ea47d9fc01d129"
+checksum = "565e3d0dfcf3a42585cd19c40e574535fa96105bd393bd4645a464f371b16e78"
 dependencies = [
  "laravel-rust",
  "serde",

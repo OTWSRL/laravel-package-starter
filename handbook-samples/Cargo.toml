@@ -19,21 +19,21 @@ laravel = { package = "laravel-rust", version = "0.7", default-features = false,
     "database-postgres",
     "database-mysql",
 ] }
-otwdesign-laravel-admin = "0.2"
-otwdesign-laravel-content = "0.2"
-otwdesign-laravel-mailer = "0.1"
-otwdesign-laravel-otp = "0.1"
+otwdesign-laravel-admin = "0.3"
+otwdesign-laravel-content = "0.3"
+otwdesign-laravel-mailer = "0.2"
+otwdesign-laravel-otp = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-spatie-laravel-permission = "0.1.7"
+spatie-laravel-permission = "0.1.9"
 tracing = "0.1.40"
 
 [dev-dependencies]
 # The people, the browser and the site that the tests use.
-otwdesign-laravel-admin = { version = "0.2", features = ["testing"] }
+otwdesign-laravel-admin = { version = "0.3", features = ["testing"] }
 laravel-links = { path = "first-package" }
 # The library that the samples' pages show pictures of. None of them names it.
-otwdesign-laravel-media = "0.1"
+otwdesign-laravel-media = "0.2"
 # Two requests at the same moment.
 tokio = { version = "1", features = ["macros", "sync"] }
 

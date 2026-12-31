@@ -2758,17 +2758,19 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "otwdesign-laravel-admin"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ede773f44886623f86b9619b69400b51cba291474920ecacabba371771cc2c47"
+checksum = "c082cfcccb014d12d3f8db19405ea43854b3c7d22b80000c682054728f14c70b"
 dependencies = [
  "form_urlencoded",
  "hmac",
  "http-body-util",
+ "ipnet",
  "laravel-rust",
  "laravel-rust-core",
  "laravel-rust-http",
  "percent-encoding",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3467,9 +3469,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-permission"
-version = "0.1.7"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f49a6a5fc4e3be2a0a0e98d1d7ec41a32fce983e4f8d3b4fa8a9751b8a75771f"
+checksum = "43f6c380c7ff6eeee81efd2a241736cb7a31180fbbacf4df654e121a6062a456"
 dependencies = [
  "laravel-rust",
  "serde",
