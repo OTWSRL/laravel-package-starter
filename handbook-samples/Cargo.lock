@@ -3263,9 +3263,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-content"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b177381b2a0af20de5bbb151e43dd4ebbb13ece6bfdbb647f113550f15fdbd2"
+checksum = "75eecbb685e4b83e130f48dc0bb41c5bfed728d8dc244d74e583093657aff6b8"
 dependencies = [
  "laravel-rust",
  "otwdesign-laravel-admin",
