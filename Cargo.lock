@@ -2758,9 +2758,9 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "otwdesign-laravel-admin"
-version = "0.3.1"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17ad472a012e041c5b653795fc3d7c0b1a8d259e7166a9f81c9a83a5e1a110d7"
+checksum = "64bcb086251c1c4b9ffd6f4da5b14665f37346a14297cf0cee348f08ad58d6a6"
 dependencies = [
  "form_urlencoded",
  "hmac",

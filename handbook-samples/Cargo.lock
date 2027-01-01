@@ -3238,9 +3238,9 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "otwdesign-laravel-admin"
-version = "0.3.1"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17ad472a012e041c5b653795fc3d7c0b1a8d259e7166a9f81c9a83a5e1a110d7"
+checksum = "64bcb086251c1c4b9ffd6f4da5b14665f37346a14297cf0cee348f08ad58d6a6"
 dependencies = [
  "form_urlencoded",
  "hmac",
@@ -3263,12 +3263,13 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-content"
-version = "0.3.1"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75eecbb685e4b83e130f48dc0bb41c5bfed728d8dc244d74e583093657aff6b8"
+checksum = "40d9c17d10450bb776c360fee261cc6022cecdbe2d0130ee2500822757a0e49d"
 dependencies = [
  "laravel-rust",
  "otwdesign-laravel-admin",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3282,9 +3283,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-mailer"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35caf9e1cedfd1baf49be9be2b83df0526862812dca43c9d577a3aab9138959d"
+checksum = "5e7cb3a07fb706c566786dee0de802fee8600aed6d088866b2dcd2a3249161bd"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3303,9 +3304,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-media"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03fc7bdaf80538f3855899453d1d185a4428be6a43a834c50fba33771c8fa5ea"
+checksum = "0d965aba0c063fb5d0b6668b4c3ad8e06c2b7601f1f12025237286c5609c707b"
 dependencies = [
  "file-format",
  "flate2",
@@ -3317,6 +3318,7 @@ dependencies = [
  "otwdesign-laravel-admin",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "spatie-laravel-medialibrary",
  "tokio",
  "tracing",
@@ -3326,9 +3328,9 @@ dependencies = [
 
 [[package]]
 name = "otwdesign-laravel-otp"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33234d96593265bfb7d1a688b51fa7f1dcb4da9d23d06ca0e4f3bfd5138f4656"
+checksum = "9399d276867bbaf71f75c2f8ec549fe0749ca02e64d33f6c6917db254b9446ed"
 dependencies = [
  "getrandom 0.4.4",
  "hmac",
