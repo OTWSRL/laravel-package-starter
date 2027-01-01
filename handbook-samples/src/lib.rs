@@ -28,6 +28,7 @@ pub mod signature;
 pub mod watchword;
 pub mod weather;
 pub mod wishes;
+pub mod words;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -73,5 +74,6 @@ impl<U: AdminUser> ServiceProvider for Samples<U> {
         watchword::register(app);
         weather::register(app);
         wishes::register(app);
+        words::register(app);
     }
 }
